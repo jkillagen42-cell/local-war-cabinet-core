@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .paths import DATA_DIR, db_path
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -216,6 +216,19 @@ CREATE TABLE IF NOT EXISTS event (
     description TEXT NOT NULL,
     delta TEXT
 );
+
+CREATE TABLE IF NOT EXISTS operation_report (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    created_at TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0,
+    kinds TEXT NOT NULL DEFAULT '[]',
+    game_day INTEGER,
+    game_speed REAL,
+    significant INTEGER NOT NULL DEFAULT 0,
+    payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_operation_report_campaign ON operation_report (campaign_id, id);
 
 CREATE TABLE IF NOT EXISTS command_profile (
     campaign_id INTEGER PRIMARY KEY REFERENCES campaign(id),
@@ -701,6 +714,13 @@ def _migrate(conn) -> None:
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_campaign_uid ON campaign(campaign_uid)")
     except sqlite3.IntegrityError:
         pass
+
+    # Schema v11: the continuous campaign clock (no turns, no rounds).
+    campaign_columns = {row["name"] for row in conn.execute("PRAGMA table_info(campaign)")}
+    for name, ddl in (("game_day", "INTEGER"), ("game_speed", "REAL"),
+                      ("observed_from", "TEXT")):
+        if name not in campaign_columns:
+            conn.execute(f"ALTER TABLE campaign ADD COLUMN {name} {ddl}")
 
     recommendation_columns = {row["name"] for row in conn.execute("PRAGMA table_info(recommendation)")}
     for name, ddl in (("order_uid", "TEXT"), ("department", "TEXT NOT NULL DEFAULT ''"),
@@ -1318,6 +1338,102 @@ def events(campaign_id: int, limit: int = 60, path: Path | None = None) -> list[
         return conn.execute(
             "SELECT * FROM event WHERE campaign_id = ? ORDER BY id DESC LIMIT ?", (campaign_id, limit)
         ).fetchall()
+
+
+# ------------------------------------------------------- continuous campaign clock
+
+def set_campaign_clock(campaign_id: int, game_day=None, game_speed=None,
+                       observed_from=None, path: Path | None = None) -> dict:
+    """Record the observed in-game day and speed. Absent values are left untouched."""
+    updates: list[str] = []
+    values: list = []
+    if game_day is not None:
+        try:
+            day = int(game_day)
+        except (TypeError, ValueError):
+            day = None
+        if day is not None and 1 <= day <= 100000:
+            updates.append("game_day = ?")
+            values.append(day)
+    if game_speed is not None:
+        try:
+            speed = float(game_speed)
+        except (TypeError, ValueError):
+            speed = None
+        if speed is not None and 0.1 <= speed <= 1000:
+            updates.append("game_speed = ?")
+            values.append(speed)
+    if observed_from is not None:
+        updates.append("observed_from = ?")
+        values.append(str(observed_from))
+    current = campaign_clock(campaign_id, path=path)
+    if updates and not current.get("observedFrom") and observed_from is None:
+        # The first clock reading marks when observation of this campaign began.
+        updates.append("observed_from = ?")
+        values.append(now_iso())
+    if not updates:
+        return campaign_clock(campaign_id, path=path)
+    values.append(int(campaign_id))
+    with connect(path) as conn:
+        conn.execute(f"UPDATE campaign SET {', '.join(updates)} WHERE id = ?", values)
+    return campaign_clock(campaign_id, path=path)
+
+
+def campaign_clock(campaign_id: int, path: Path | None = None) -> dict:
+    """The stored game clock: day, speed and when observation began."""
+    with connect(path) as conn:
+        row = conn.execute(
+            "SELECT game_day, game_speed, observed_from FROM campaign WHERE id = ?",
+            (int(campaign_id),)).fetchone()
+    if row is None:
+        return {"gameDay": None, "gameSpeed": None, "observedFrom": None}
+    day = row["game_day"]
+    speed = row["game_speed"]
+    return {"gameDay": int(day) if day is not None else None,
+            "gameSpeed": float(speed) if speed is not None else None,
+            "observedFrom": row["observed_from"] or None}
+
+
+def save_operation_report(campaign_id: int, payload: dict, revision: int = 0,
+                          kinds=None, significant: bool = False,
+                          path: Path | None = None) -> int:
+    """Keep one consolidated report so the cycle survives a restart."""
+    clock = campaign_clock(campaign_id, path=path)
+    with connect(path) as conn:
+        cur = conn.execute(
+            "INSERT INTO operation_report (campaign_id, created_at, revision, kinds, game_day, "
+            "game_speed, significant, payload) VALUES (?,?,?,?,?,?,?,?)",
+            (int(campaign_id), now_iso(), int(revision),
+             json.dumps(sorted(set(kinds or [])), default=str), clock["gameDay"],
+             clock["gameSpeed"], 1 if significant else 0,
+             json.dumps(payload, default=str)))
+        report_id = int(cur.lastrowid)
+        # Bound the history: the cycle runs for hours, so keep the newest 200.
+        conn.execute(
+            "DELETE FROM operation_report WHERE campaign_id = ? AND id NOT IN "
+            "(SELECT id FROM operation_report WHERE campaign_id = ? ORDER BY id DESC LIMIT 200)",
+            (int(campaign_id), int(campaign_id)))
+    return report_id
+
+
+def last_operation_report(campaign_id: int, path: Path | None = None) -> dict | None:
+    with connect(path) as conn:
+        row = conn.execute(
+            "SELECT * FROM operation_report WHERE campaign_id = ? ORDER BY id DESC LIMIT 1",
+            (int(campaign_id),)).fetchone()
+    if row is None:
+        return None
+    item = dict(row)
+    try:
+        item["payload"] = json.loads(item.get("payload") or "{}")
+    except (json.JSONDecodeError, TypeError):
+        item["payload"] = {}
+    try:
+        item["kinds"] = json.loads(item.get("kinds") or "[]")
+    except (json.JSONDecodeError, TypeError):
+        item["kinds"] = []
+    item["significant"] = bool(item.get("significant"))
+    return item
 
 
 def backup_database(keep: int = 12, path: Path | None = None) -> Path | None:

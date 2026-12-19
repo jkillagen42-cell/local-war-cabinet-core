@@ -15,7 +15,9 @@ import argparse
 import hmac
 import json
 import os
+import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -26,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from . import (__version__, adapter, capture, classify, collect, db, economy, events,
+from . import (__version__, adapter, capture, classify, collect, cycle, db, economy, events,
                intel, live, mapread, paths, reports, strategy)
 from .config import GAMES, Settings
 from .workspace import (BROWSER_IDS, WorkspaceController, is_game_window,
@@ -38,6 +40,11 @@ ALLOWED_ORIGINS = ("https://warcabinet.local", "http://warcabinet.local")
 ECONOMIC_SCREENS = ("stock_market", "resource_overview", "construction", "research",
                     "military_production")
 NO_TEXT_PARSER = ("army_info", "diplomacy", "coalition", "combat_report", "newspaper")
+DAY_PATTERN = re.compile(r"(?i)\b(?:game\s+)?day\s*[:#-]?\s*(\d{1,5})\b(?!\s*(?:of|availability))")
+SPEED_PATTERNS = (
+    re.compile(r"(?i)\bspeed\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*[x\u00d7]?"),
+    re.compile(r"(?i)\b(\d+(?:[.,]\d+)?)\s*[x\u00d7]\s*(?:game\s*)?speed\b"),
+)
 
 
 def _iso_now() -> str:
@@ -138,7 +145,7 @@ class LiveReconService:
             "tesseract_cmd": settings.tesseract_cmd, "db_path": self.state.db_path,
             "on_event": self._on_event, "max_review": settings.live_max_review_items,
             "map_recognition": map_recognition,
-            "reader": self.state.live_reader or collect.read_screen,
+            "reader": self.state.live_reader or self._reader_for(campaign_id),
         }
         if self.state.recordings_root is not None:
             kwargs["root"] = self.state.recordings_root
@@ -182,6 +189,19 @@ class LiveReconService:
         with self._lock:
             self.session = str(getattr(engine, "session", "") or self.session)
         return self.status()
+
+    def _reader_for(self, campaign_id: int):
+        """Wrap the OCR reader so recognised text also updates the game clock."""
+        def reader(path, tesseract_cmd="tesseract"):
+            item = collect.read_screen(path, tesseract_cmd)
+            try:
+                text = str((item or {}).get("text") or "")
+                if text:
+                    self.state.observe_clock(campaign_id, text)
+            except Exception:                          # noqa: BLE001 - clock is optional
+                pass
+            return item
+        return reader
 
     def pause(self) -> dict:
         engine = self.engine
@@ -395,8 +415,11 @@ class ApiState:
         return self.hub.publish(int(campaign_id), kind, detail=detail)
 
     def _analyse(self, campaign_id: int, kinds) -> dict:
-        return {"briefing": adapter.briefing_for(campaign_id, path=self.db_path),
-                "kinds": list(kinds)}
+        """Run the event-driven operational cycle when campaign memory changes."""
+        briefing = adapter.briefing_for(campaign_id, level="medium", path=self.db_path)
+        executor = cycle.build_executor(self.db_path)
+        report = executor.execute(campaign_id, list(kinds))
+        return {"briefing": briefing, "cycle": report, "kinds": list(kinds)}
 
     def campaign_row(self, ref):
         text = str(ref or "").strip()
@@ -442,7 +465,7 @@ class ApiState:
     def create_campaign(self, payload: dict) -> dict:
         name = str(payload.get("name") or "").strip()[:200]
         if not name:
-            raise ApiError(400, "A round name is required.")
+            raise ApiError(400, "A campaign name is required.")
         game = str(payload.get("game") or "call_of_war").strip()
         if game not in GAMES:
             game = "call_of_war"
@@ -451,7 +474,7 @@ class ApiState:
         try:
             campaign_id = db.create_campaign(name, game, nation, doctrine, path=self.db_path)
         except Exception as exc:                       # noqa: BLE001
-            raise ApiError(500, f"The round could not be created: {exc}")
+            raise ApiError(500, f"The campaign could not be created: {exc}")
         row = db.get_campaign(campaign_id, path=self.db_path)
         return {"campaign": adapter.campaign_summary(row, path=self.db_path)}
 
@@ -467,6 +490,105 @@ class ApiState:
             level = "medium"
         return adapter.briefing_for(self.campaign_id(row), level=level, path=self.db_path)
 
+    def cycle_report(self, row) -> dict:
+        cid = self.campaign_id(row)
+        cached = self.hub.analysis(cid)
+        if cached and isinstance(cached.get("data"), dict) and cached["data"].get("cycle"):
+            return {"cycle": cached["data"]["cycle"], "revision": cached.get("revision"),
+                    "analysedAt": cached.get("analysed_at"), "pending": self.hub.is_pending(cid)}
+        stored = db.last_operation_report(cid, path=self.db_path)
+        return {"cycle": (stored or {}).get("payload"), "revision": None,
+                "analysedAt": (stored or {}).get("created_at"), "pending": self.hub.is_pending(cid)}
+
+    def observe_clock(self, campaign_id: int, text: str) -> dict:
+        """Read the in-game day and speed when the recognised text shows them."""
+        day = None
+        speed = None
+        if text:
+            match = DAY_PATTERN.search(text)
+            if match:
+                try:
+                    day = int(match.group(1))
+                except (TypeError, ValueError):
+                    day = None
+            for pattern in SPEED_PATTERNS:
+                found = pattern.search(text)
+                if not found:
+                    continue
+                try:
+                    speed = float(found.group(1).replace(",", "."))
+                except (TypeError, ValueError):
+                    speed = None
+                if speed is not None:
+                    break
+        if day is None and speed is None:
+            return db.campaign_clock(campaign_id, path=self.db_path)
+        return db.set_campaign_clock(campaign_id, game_day=day, game_speed=speed,
+                                     path=self.db_path)
+
+    def _finish_text(self, campaign_id: int, screen: str, out: dict, source: str) -> dict:
+        try:
+            intel.log_screen(campaign_id, "pasted-text", screen,
+                             str(out.get("status") or "no_records"),
+                             method="pasted text", source=source,
+                             note=str(out.get("note") or "")[:240], path=self.db_path)
+        except Exception:                                  # noqa: BLE001 - logging is optional
+            pass
+        return out
+
+    def clock(self, row) -> dict:
+        cid = self.campaign_id(row)
+        stored = db.campaign_clock(cid, path=self.db_path)
+        last = None
+        try:
+            log = intel.screen_log(cid, limit=1, path=self.db_path)
+            if log:
+                last = log[0].get("observed_at")
+        except Exception:                              # noqa: BLE001
+            pass
+        if not last:
+            try:
+                newest = intel.records(cid, include_stale=False, limit=1, path=self.db_path)
+                if newest:
+                    last = newest[0].get("observed_at")
+            except Exception:                              # noqa: BLE001
+                pass
+        if not last:
+            try:
+                with db.connect(self.db_path) as conn:
+                    last = conn.execute(
+                        "SELECT MAX(observed_at) FROM observation WHERE campaign_id = ?",
+                        (cid,)).fetchone()[0]
+            except Exception:                              # noqa: BLE001
+                pass
+        age = None
+        if last:
+            try:
+                stamp = datetime.fromisoformat(str(last).replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                age = max(0.0, (datetime.now(timezone.utc) - stamp).total_seconds())
+            except Exception:                           # noqa: BLE001
+                pass
+        return {
+            "gameDay": stored["gameDay"],
+            "gameSpeed": stored["gameSpeed"],
+            "observedFrom": stored["observedFrom"],
+            "lastObservationAt": last,
+            "lastObservationAgeSeconds": round(age, 1) if age is not None else None,
+            "fresh": bool(age is not None and age < 3600 * 6),
+        }
+
+    def set_clock(self, row, payload: dict) -> dict:
+        cid = self.campaign_id(row)
+        db.set_campaign_clock(cid,
+                              game_day=payload.get("gameDay"),
+                              game_speed=payload.get("gameSpeed"),
+                              observed_from=payload.get("observedFrom"),
+                              path=self.db_path)
+        return self.clock(row)
+
+
     # ------------------------------------------------------------------- intel
 
     def intel_text(self, row, payload: dict) -> dict:
@@ -475,6 +597,7 @@ class ApiState:
         if not isinstance(text, str) or not text.strip():
             raise ApiError(400, "Some text is required.")
         text = text[:20000]
+        self.observe_clock(campaign_id, text)
         title = str(payload.get("title") or "").strip()[:200]
         source = str(payload.get("source") or "pasted text").strip()[:200] or "pasted text"
         panel = str(payload.get("panel") or payload.get("screen") or "auto").strip()
@@ -515,7 +638,7 @@ class ApiState:
             except Exception as exc:                   # noqa: BLE001
                 out["status"] = "error"
                 out["note"] = f"{type(exc).__name__}: {exc}"
-                return out
+                return self._finish_text(campaign_id, screen, out, source)
             out["added"] = int(outcome.get("added", 0))
             out["matched"] = int(outcome.get("unchanged", 0))
             out["conflicts"] = int(outcome.get("conflicts", 0))
@@ -536,7 +659,7 @@ class ApiState:
             out["provisional"] = int(intel.provisional_count(campaign_id, path=self.db_path))
             out["openConflicts"] = int(intel.open_conflict_count(campaign_id,
                                                                   path=self.db_path))
-            return out
+            return self._finish_text(campaign_id, screen, out, source)
 
         records: list[dict] = []
         try:
@@ -570,7 +693,7 @@ class ApiState:
         except Exception as exc:                       # noqa: BLE001
             out["status"] = "error"
             out["note"] = f"{type(exc).__name__}: {exc}"
-            return out
+            return self._finish_text(campaign_id, screen, out, source)
 
         records = [dict(record) for record in records if isinstance(record, dict)]
         for record in records:
@@ -592,7 +715,7 @@ class ApiState:
             except Exception as exc:                   # noqa: BLE001
                 out["status"] = "error"
                 out["note"] = f"{type(exc).__name__}: {exc}"
-                return out
+                return self._finish_text(campaign_id, screen, out, source)
             out["added"] = int(result.get("added", 0))
             out["matched"] = int(result.get("matched", 0))
             out["conflicts"] = int(result.get("conflicts", 0))
@@ -607,7 +730,7 @@ class ApiState:
         out["provisional"] = int(intel.provisional_count(campaign_id, path=self.db_path))
         out["openConflicts"] = int(intel.open_conflict_count(campaign_id,
                                                               path=self.db_path))
-        return out
+        return self._finish_text(campaign_id, screen, out, source)
 
     def intel_list(self, row, include_stale: bool = False) -> dict:
         campaign_id = self.campaign_id(row)
@@ -969,6 +1092,7 @@ class ApiState:
             if analysis and int(analysis.get("revision") or 0) > int(since):
                 data = analysis.get("data") if isinstance(analysis.get("data"), dict) else {}
                 result["briefing"] = data.get("briefing")
+                result["cycle"] = data.get("cycle")
                 result["analysisAt"] = analysis.get("analysed_at")
                 result["analysisRevision"] = analysis.get("revision")
                 result["analysisKinds"] = analysis.get("kinds") or []
@@ -1158,6 +1282,19 @@ class ApiHandler(BaseHTTPRequestHandler):
                     row = state.campaign_row(uid)
                     self._send(200, state.briefing(row, query.get("level", "medium")))
                     return
+                if rest == ["cycle"] and method == "GET":
+                    row = state.campaign_row(uid)
+                    self._send(200, state.cycle_report(row))
+                    return
+                if rest == ["clock"]:
+                    row = state.campaign_row(uid)
+                    if method == "GET":
+                        self._send(200, state.clock(row))
+                        return
+                    if method == "POST":
+                        self._send(200, state.set_clock(row, payload))
+                        return
+                    raise ApiError(405, "Method not allowed.")
                 if rest == ["import"] and method == "POST":
                     self._send(200, state.import_campaign(uid, payload))
                     return

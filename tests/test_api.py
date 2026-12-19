@@ -228,7 +228,17 @@ def test_schema_v10_migration_keeps_rows():
             "SELECT name, notes, campaign_uid FROM campaign WHERE id = 1").fetchone()
         recommendation_row = verify.execute(
             "SELECT title, evidence, status, order_uid FROM recommendation WHERE id = 1").fetchone()
-    check("migration records schema version 10", version == "10", str(version))
+    check("migration records schema version 11", version == "11", str(version))
+    with sqlite3.connect(db_path) as columns_check:
+        campaign_columns = {row[1] for row in columns_check.execute(
+            "PRAGMA table_info(campaign)")}
+        tables = {row[0] for row in columns_check.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+    check("migration adds the continuous campaign clock columns",
+          {"game_day", "game_speed", "observed_from"} <= campaign_columns,
+          str(campaign_columns))
+    check("migration adds the operation report table", "operation_report" in tables,
+          str(tables))
     check("old campaign row is kept", campaign_row is not None
           and campaign_row[0] == "Old Round" and campaign_row[1] == "keep me",
           str(campaign_row))
@@ -274,7 +284,7 @@ def test_api_auth_health_and_cors():
         check("health with the token answers 200", status == 200, str(payload)[:200])
         check("health reports ok, version, schema and ruleset",
               isinstance(payload, dict) and payload.get("ok") is True
-              and payload.get("schema") == 10
+              and payload.get("schema") == 11
               and payload.get("ruleset") is not None
               and payload["ruleset"].get("id") == "cow-2.0-2026.12"
               and payload.get("appRuleset") == "cow-1.0"
@@ -588,6 +598,36 @@ def test_api_campaign_intel_orders_events():
               and changes["briefing"].get("campaignID") == uid
               and changes["briefing"].get("source") == "python",
               str(changes.get("briefing"))[:200])
+        check("the events endpoint delivers the continuous cycle report",
+              isinstance(changes.get("cycle"), dict)
+              and changes["cycle"].get("reportVersion") == 1
+              and changes["cycle"]["chief"].get("advisoryOnly") is True,
+              str(changes.get("cycle"))[:200])
+        status, _headers, clock = client.request("GET", f"/v1/campaigns/{uid}/clock")
+        check("the campaign clock reports the last observation",
+              status == 200 and clock.get("lastObservationAt") is not None
+              and clock.get("fresh") is True, str(clock)[:200])
+        status, _headers, clock = client.request(
+            "POST", f"/v1/campaigns/{uid}/clock", {"gameDay": 14, "gameSpeed": 2})
+        check("the observed game day and speed are recorded",
+              status == 200 and clock.get("gameDay") == 14
+              and clock.get("gameSpeed") == 2.0 and bool(clock.get("observedFrom")),
+              str(clock)[:200])
+        status, _headers, cycle_result = client.request(
+            "GET", f"/v1/campaigns/{uid}/cycle")
+        cycle_now = cycle_result.get("cycle") if isinstance(cycle_result, dict) else None
+        check("the continuous cycle report is served for the campaign",
+              status == 200 and isinstance(cycle_now, dict)
+              and cycle_now.get("reportVersion") == 1
+              and cycle_now.get("advisoryOnly") is True,
+              str(cycle_result)[:300])
+        check("the cycle report carries ministry and Inspector General results",
+              isinstance(cycle_now, dict)
+              and any(item.get("department") == "Industry"
+                      for item in cycle_now.get("ministries", []))
+              and (cycle_now.get("verification") or {}).get("verdict") in
+              ("verified", "qualified", "unsupported"),
+              str(cycle_now)[:300])
         status, _headers, payload = client.request(
             "GET", f"/v1/events?since=0&campaign=missing-uid")
         check("events for an unknown campaign answer 404", status == 404, str(payload))
@@ -890,7 +930,7 @@ def test_module_entrypoint_announces_once():
             status, _headers, payload = client.request("GET", "/health")
             check("the announced loopback API answers health with its token",
                   status == 200 and payload.get("ok") is True
-                  and payload.get("schema") == 10, str(payload)[:200])
+                  and payload.get("schema") == 11, str(payload)[:200])
         process.terminate()
         try:
             process.wait(timeout=8)

@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from lwc import adapter, api, db, events, intel, military  # noqa: E402
+from lwc import adapter, api, collection, db, events, intel, military  # noqa: E402
 from lwc.config import Settings  # noqa: E402
 
 CHECKS = {"passed": 0, "failed": 0, "messages": []}
@@ -132,9 +132,15 @@ class FakeEngine:
         if self.running:
             return False
         self.running = True
+        intel.add_live(self.campaign_id, [{
+            "kind": "province", "subject": "LiveRecon Springfield", "attribute": "morale",
+            "value": "63%", "numeric": 63, "confidence": 0.9,
+            "screen": "province_admin",
+        }], session=self.session, source="synthetic-live-frame", method="ocr",
+            path=self.kwargs.get("db_path"))
         self._emit({"kind": "started", "session": self.session})
-        self._emit({"kind": "observation", "screen": "strategic_map",
-                    "status": "stored", "text": "Strategic Map: 1 new, 0 matched, 0 conflict(s)",
+        self._emit({"kind": "observation", "screen": "province_admin",
+                    "status": "stored", "text": "Province Administration: 1 new record",
                     "seconds": 0.2, "added": 1, "matched": 0, "conflicts": 0})
         return True
 
@@ -290,6 +296,9 @@ def test_api_auth_health_and_cors():
               and payload.get("appRuleset") == "cow-1.0"
               and bool(payload.get("dataFolder")), str(payload))
         check("health reports the Python version", bool(payload.get("version")), str(payload))
+        check("health reports the packaged backend and API compatibility versions",
+              payload.get("version") == "0.2.1" and payload.get("apiVersion") == "0.1.0",
+              str(payload))
         check("the API binds loopback only", server.host == "127.0.0.1")
         check("the per-launch token is long enough", len(server.token) >= 24)
 
@@ -785,6 +794,18 @@ def test_api_workspace_auto_detection_and_liverecon():
               and workspace_status["window"]["handle"] == 101
               and workspace_status["live"].get("running") is True,
               str(workspace_status)[:300])
+        status, _headers, live_intel = client.request("GET", f"/v1/campaigns/{uid}/intel")
+        check("LiveRecon observations are stored in the campaign intelligence automatically",
+              status == 200 and any(record.get("subject") == "LiveRecon Springfield"
+                                    and record.get("value") == "63%"
+                                    for record in live_intel.get("records", [])),
+              str(live_intel)[:400])
+        check("LiveRecon intelligence automatically triggers a persisted Cabinet cycle",
+              wait_until(lambda: (db.last_operation_report(campaign_id, path=db_path) or {}).get(
+                  "payload", {}).get("kinds") and "liverecon_observation" in
+                  (db.last_operation_report(campaign_id, path=db_path) or {}).get(
+                      "payload", {}).get("kinds", []), 4.0),
+              str(db.last_operation_report(campaign_id, path=db_path))[:400])
 
         status, _headers, paused = client.request("POST", "/v1/liverecon/pause", {})
         check("LiveRecon pauses", status == 200 and paused["live"].get("changed") is True
@@ -895,6 +916,18 @@ def test_api_collection_and_cabinet_analysis():
               and bool(started.get("session")) and len(started.get("targets") or []) == 15
               and started.get("current") is not None
               and started.get("estimatedSeconds", 0) > 0, str(started)[:400])
+        stored_session = collection.load_session(campaign_id, path=db_path)
+        check("the collection session survives a fresh database read",
+              stored_session.get("state") == "collecting"
+              and stored_session.get("id") == started.get("session"), str(stored_session))
+        db.set_campaign_clock(campaign_id, game_day=14, game_speed=2, path=db_path)
+        status, _headers, advanced = client.request("GET", f"/v1/campaigns/{uid}/collection")
+        clock_requirement = next((item for item in advanced.get("requirements", [])
+                                  if item.get("key") == "clock"), {})
+        check("the collection checklist advances when supported campaign evidence is stored",
+              status == 200 and clock_requirement.get("complete") is True
+              and advanced.get("progress", {}).get("completed", 0) >= 1,
+              str(advanced.get("progress")))
         status, _headers, paused = client.request(
             "POST", f"/v1/campaigns/{uid}/collection/pause", {})
         check("the collection API pauses the session",
@@ -910,9 +943,11 @@ def test_api_collection_and_cabinet_analysis():
 
         status, _headers, started_quick = client.request(
             "POST", f"/v1/campaigns/{uid}/collection/start", {"mode": "quick"})
-        check("Quick Update starts with only the missing targets",
+        check("Quick Update excludes groups already refreshed by campaign evidence",
               status == 200 and started_quick.get("mode") == "quick"
-              and "clock" in (started_quick.get("targets") or []), str(started_quick)[:300])
+              and "clock" not in (started_quick.get("targets") or [])
+              and len(started_quick.get("targets") or []) < 15,
+              str(started_quick)[:300])
         client.request("POST", f"/v1/campaigns/{uid}/collection/cancel", {})
         db.set_campaign_clock(campaign_id, game_day=14, game_speed=2, path=db_path)
         intel.add_live(campaign_id, [

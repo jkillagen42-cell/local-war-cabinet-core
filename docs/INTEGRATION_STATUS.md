@@ -50,6 +50,15 @@ Updated 2026-12-19 (working tree; changes are local commits, not pushed or relea
 
 ## Verification on this machine (2026-12-19)
 
+### Gameplay observation, collection and performance update (backend 0.2.0)
+
+- **Committed:** guided `Collect All Intelligence` checklist and persisted session (15 groups, full and quick modes, pause/resume/cancel/recovery, completion event and automatic deep Cabinet analysis), bounded background Cabinet analysis worker, collection and Cabinet API routes, and a private backend runtime release workflow.
+- **Live reliability:** SQLite now uses WAL, `NORMAL` synchronous mode and a 15-second busy timeout; backups use SQLite's online backup API after a WAL checkpoint. Geography sync is incremental (`since_id`) and hot snapshots/cycles/dossiers read `provinces(sync=False)`. The automatic analysis cycle caches the full briefing instead of rebuilding it on every change.
+- **Diagnostics:** separates capture attempts, changed frames, duplicate skips, queue-replaced frames, capture errors, unreadable screens and inactive-window skips; measures capture rate, OCR, queue wait, storage, ministry analysis, API response and database operation times. The current window title is checked before capture and non-game windows are skipped. The top strip is read for the day and speed when OCR cannot see the clock, and unknown days stay `None`/`0` instead of Day 1.
+- **Parsers:** explicit diplomacy/coalition, battle report and standings lines are read conservatively; values without an explicit label/outcome are not invented.
+- **Tests on the build Mac (Python 3.9.6, Pillow 11.3.0, pytesseract):** `test_collection.py` **34/34**, `test_api.py` **124/124**, `test_cycle.py` **24/24**, `test_adapter.py` **23/23**, `test_workspace_api.py` **25/25**; live non-Tk suites **129/129**; geography non-Tk checks **49/50** (one pre-existing schema-version expectation at v9). Tk suites still abort on the headless Mac. Web tests: **PASS 1,802 checks** and all shipped scripts pass `node --check`.
+- **Not yet verified on Windows 11:** the remote backend release download/install path, Windows notification, real gameplay capture and the new desktop layout still need the target PC run.
+
 ### Continuous campaign and diagnostics update
 
 - **Committed:** event-driven cycle (ministries → Inspector General → Chief of Staff → saved operation report), schema v11 campaign clock and report history, `GET /v1/campaigns/{uid}/cycle`, `GET/POST …/clock`, `GET …/diagnostics`.

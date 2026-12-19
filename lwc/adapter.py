@@ -447,7 +447,7 @@ def _intel_to_app(row: dict) -> dict:
         "summary": " · ".join(summary_parts) or "No readable value",
         "isConfirmed": confirmed,
         "source": source,
-        "dayOfGame": int(number(data.get("day_of_game")) or 1),
+        "dayOfGame": int(number(data.get("day_of_game")) or 0),
         "recordedAt": iso_time(row.get("observed_at"), db.now_iso()),
     }
 
@@ -563,7 +563,7 @@ def _campaign_shape(campaign_id: int, path=None) -> dict | None:
 
     provinces = []
     try:
-        for item in geography.provinces(campaign_id, path=path):
+        for item in geography.provinces(campaign_id, path=path, sync=False):
             provinces.append(_province_to_app(item, uid, nation_name))
     except Exception:                                  # noqa: BLE001
         provinces = []
@@ -612,7 +612,7 @@ def _campaign_shape(campaign_id: int, path=None) -> dict | None:
         "nation": {
             "name": nation_name,
             "doctrine": fallback_doctrine,
-            "dayOfGame": int(day_of_game) if isinstance(day_of_game, int) else 1,
+            "dayOfGame": int(day_of_game) if isinstance(day_of_game, int) and day_of_game > 0 else 0,
             "victoryPoints": 0,
             "provinceCount": 0,
             "isPremium": False,
@@ -881,7 +881,7 @@ def dossier(campaign_id: int, kind: str, name: str, path=None,
     if kind == "province":
         items = []
         try:
-            items = [item for item in geography.provinces(campaign_id, path=path)
+            items = [item for item in geography.provinces(campaign_id, path=path, sync=False)
                      if str(item.get("name") or "").casefold() == name.casefold()]
         except Exception:                              # noqa: BLE001
             items = []

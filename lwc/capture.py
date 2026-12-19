@@ -122,6 +122,34 @@ def list_windows() -> list[WindowInfo]:
     return result
 
 
+TITLE_HINTS = ("call of war", "callofwar", "supremacy 1914", "supremacy1914")
+
+
+def current_title(window) -> str:
+    """The window title right now, read-only. Empty when it cannot be read."""
+    fallback = str(getattr(window, "title", "") or "")
+    handle = int(getattr(window, "handle", 0) or 0)
+    if os.name != "nt" or user32 is None or handle <= 0:
+        return fallback
+    try:
+        length = int(user32.GetWindowTextLengthW(handle))
+        if length <= 0:
+            return fallback
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(handle, buf, length + 1)
+        return str(buf.value or fallback)
+    except Exception:                      # noqa: BLE001 - a closed window has no title
+        return fallback
+
+
+def is_game_title(title) -> bool:
+    """True when the title names Call of War or Supremacy 1914, or is unknown."""
+    text = str(title or "").strip().lower()
+    if not text:
+        return True                        # do not skip capture when the title cannot be read
+    return any(hint in text for hint in TITLE_HINTS)
+
+
 def _capture_printwindow(hwnd: int, width: int, height: int) -> Image.Image | None:
     _require_windows()
     hwnd_dc = user32.GetWindowDC(hwnd)
@@ -274,6 +302,10 @@ class CaptureSource:
     def label(self) -> str:
         raise NotImplementedError
 
+    def current_title(self) -> str:
+        window = getattr(self, "window", None)
+        return current_title(window) if window is not None else ""
+
     @property
     def size(self) -> tuple[int, int]:
         raise NotImplementedError
@@ -313,6 +345,9 @@ class WindowCaptureSource(CaptureSource):
     def label(self) -> str:
         width, height = self.size
         return f"{self.window.title[:60]}  [{self.window.process}]  {width}x{height}"
+
+    def current_title(self) -> str:
+        return current_title(self.window)
 
     def grab(self) -> tuple[Image.Image, str]:
         if self.client_area:

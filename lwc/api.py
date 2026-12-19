@@ -29,8 +29,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from . import (__version__, adapter, capture, classify, collect, cycle, db, economy, events,
-               intel, live, mapread, paths, reports, strategy)
+from . import (__version__, adapter, capture, classify, collect, collection, cycle, db,
+               economy, events, geography, intel, live, mapread, ocr, paths, reports,
+               strategy)
 from .config import GAMES, Settings
 from .workspace import (BROWSER_IDS, WorkspaceController, is_game_window,
                         normalize_browser)
@@ -40,7 +41,7 @@ MAX_BODY_BYTES = 16 * 1024 * 1024
 ALLOWED_ORIGINS = ("https://warcabinet.local", "http://warcabinet.local")
 ECONOMIC_SCREENS = ("stock_market", "resource_overview", "construction", "research",
                     "military_production")
-NO_TEXT_PARSER = ("army_info", "diplomacy", "coalition", "combat_report", "newspaper")
+NO_TEXT_PARSER = ("army_info", "newspaper")
 DAY_PATTERN = re.compile(r"(?i)\b(?:game\s+)?day\s*[:#-]?\s*(\d{1,5})\b(?!\s*(?:of|availability))")
 SPEED_PATTERNS = (
     re.compile(r"(?i)\bspeed\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*[x\u00d7]?"),
@@ -140,13 +141,17 @@ class LiveReconService:
         map_recognition = bool(params.get("map_recognition", True))
         source = (capture.WindowCaptureSource(window, client_area=True)
                   if isinstance(window, capture.WindowInfo) else window)
+        campaign_owner = str(campaign_row["nation"] or "") if campaign_row is not None else ""
+        tesseract_cmd = (os.environ.get("LWC_TESSERACT_CMD") or settings.tesseract_cmd)
         kwargs = {
             "interval": interval, "settle_seconds": settle,
             "min_confidence": min_confidence, "auto_pause_minimized": auto_pause,
-            "tesseract_cmd": os.environ.get("LWC_TESSERACT_CMD") or settings.tesseract_cmd,
+            "tesseract_cmd": tesseract_cmd,
             "db_path": self.state.db_path,
             "on_event": self._on_event, "max_review": settings.live_max_review_items,
             "map_recognition": map_recognition,
+            "campaign_owner": campaign_owner,
+            "clock_reader": lambda path: collect.read_clock_text(path, tesseract_cmd),
             "reader": self.state.live_reader or self._reader_for(campaign_id),
         }
         if self.state.recordings_root is not None:
@@ -197,12 +202,16 @@ class LiveReconService:
         def reader(path, tesseract_cmd="tesseract"):
             item = collect.read_screen(path, tesseract_cmd)
             try:
-                text = str((item or {}).get("text") or "")
+                text = "\n".join(part for part in (
+                    str((item or {}).get("text") or ""),
+                    str((item or {}).get("clock_text") or "")) if part)
                 if text:
                     self.state.observe_clock(campaign_id, text)
             except Exception:                          # noqa: BLE001 - clock is optional
                 pass
             return item
+        # Lets LiveRecon use the map fast path through this wrapper as well.
+        reader.lwc_collect_reader = True
         return reader
 
     def pause(self) -> dict:
@@ -288,6 +297,149 @@ class LiveReconService:
         return snapshot
 
 
+# ------------------------------------------------------------------ analysis
+class CabinetAnalysisService:
+    """One bounded background worker for deep Cabinet analysis.
+
+    A request never blocks capture or HTTP handlers. If a campaign is already
+    queued or running, another request coalesces onto it instead of piling up.
+    """
+
+    def __init__(self, state):
+        self.state = state
+        self._cond = threading.Condition()
+        self._pending: list[int] = []
+        self._queued: set[int] = set()
+        self._status: dict[int, dict] = {}
+        self._thread: threading.Thread | None = None
+        self._closed = True
+
+    @property
+    def running(self) -> bool:
+        thread = self._thread
+        return bool(thread is not None and thread.is_alive())
+
+    def start(self) -> bool:
+        with self._cond:
+            if self.running:
+                return False
+            self._closed = False
+            self._thread = threading.Thread(target=self._worker, name="lwc-cabinet-analysis",
+                                            daemon=True)
+            self._thread.start()
+            return True
+
+    def stop(self, timeout: float = 3.0) -> None:
+        with self._cond:
+            self._closed = True
+            self._pending.clear()
+            self._queued.clear()
+            self._cond.notify_all()
+            thread = self._thread
+            self._thread = None
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=timeout)
+
+    def request(self, campaign_id: int, kinds: list[str] | None = None) -> dict:
+        cid = int(campaign_id)
+        stamp = _iso_now()
+        with self._cond:
+            current = self._status.get(cid) or {}
+            if current.get("state") == "running":
+                return {**current, "alreadyRunning": True}
+            if cid not in self._queued:
+                if len(self._pending) >= 8:
+                    dropped = self._pending.pop(0)
+                    self._queued.discard(dropped)
+                self._pending.append(cid)
+                self._queued.add(cid)
+            self._status[cid] = {
+                "state": "queued", "running": False, "queued": True,
+                "campaign": cid, "queuedAt": stamp, "startedAt": current.get("startedAt"),
+                "finishedAt": current.get("finishedAt"), "durationMs": None,
+                "error": "", "kinds": list(kinds or ["cabinet_analysis"]),
+                "briefingAt": current.get("briefingAt"),
+            }
+            self._cond.notify_all()
+            return dict(self._status[cid])
+
+    def status(self, campaign_id: int) -> dict:
+        cid = int(campaign_id)
+        with self._cond:
+            item = self._status.get(cid)
+            if item is not None:
+                return dict(item)
+        return {"state": "idle", "running": False, "queued": False, "campaign": cid,
+                "startedAt": None, "finishedAt": None, "durationMs": None, "error": "",
+                "kinds": [], "briefingAt": None}
+
+    def _worker(self) -> None:
+        while True:
+            with self._cond:
+                while not self._closed and not self._pending:
+                    self._cond.wait(0.25)
+                if self._closed:
+                    return
+                cid = self._pending.pop(0)
+                self._queued.discard(cid)
+                previous = self._status.get(cid) or {}
+                kinds = list(previous.get("kinds") or ["cabinet_analysis"])
+                started_at = _iso_now()
+                self._status[cid] = {
+                    "state": "running", "running": True, "queued": False,
+                    "campaign": cid, "queuedAt": previous.get("queuedAt"),
+                    "startedAt": started_at, "finishedAt": None, "durationMs": None,
+                    "error": "", "kinds": kinds, "briefingAt": previous.get("briefingAt"),
+                }
+            started = time.perf_counter()
+            briefing = None
+            report = None
+            error = ""
+            try:
+                briefing = adapter.briefing_for(cid, level="detailed",
+                                                path=self.state.db_path)
+                self.state._store_briefing(cid, briefing)
+                report = cycle.build_executor(self.state.db_path).execute(
+                    cid, list(kinds or ["cabinet_analysis"]))
+                self.state.hub.set_analysis(cid, {
+                    "campaign_id": cid, "revision": self.state.hub.revision(),
+                    "kinds": list(kinds or ["cabinet_analysis"]),
+                    "analysed_at": _iso_now(), "duration_ms": round(
+                        (time.perf_counter() - started) * 1000.0, 3),
+                    "data": {"briefing": briefing, "cycle": report, "kinds": list(kinds),
+                             "deep": True},
+                })
+            except Exception as exc:                   # noqa: BLE001 - report, do not stop worker
+                error = f"{type(exc).__name__}: {exc}"
+            duration_ms = round((time.perf_counter() - started) * 1000.0, 3)
+            finished_at = _iso_now()
+            with self._cond:
+                self._status[cid] = {
+                    "state": "error" if error else "done", "running": False, "queued": False,
+                    "campaign": cid, "queuedAt": previous.get("queuedAt"),
+                    "startedAt": started_at, "finishedAt": finished_at,
+                    "durationMs": duration_ms, "error": error, "kinds": kinds,
+                    "briefingAt": (briefing.get("generatedAt") if isinstance(briefing, dict)
+                                   else previous.get("briefingAt")),
+                    "findings": len((briefing or {}).get("findings") or [])
+                    if isinstance(briefing, dict) else 0,
+                    "priorities": len((briefing or {}).get("priorities") or [])
+                    if isinstance(briefing, dict) else 0,
+                    "cycleVersion": (report or {}).get("reportVersion")
+                    if isinstance(report, dict) else None,
+                }
+            try:
+                self.state.publish(cid, "cabinet_analysis", detail={
+                    "ok": not bool(error), "error": error, "durationMs": duration_ms,
+                    "findings": len((briefing or {}).get("findings") or [])
+                    if isinstance(briefing, dict) else 0,
+                    "briefingAt": (briefing or {}).get("generatedAt")
+                    if isinstance(briefing, dict) else None,
+                })
+            except Exception:                          # noqa: BLE001 - publish must not stop
+                pass
+
+
 # ------------------------------------------------------------------ API state
 
 class ApiState:
@@ -315,6 +467,20 @@ class ApiState:
         self.live = LiveReconService(self)
         self.hub = events.EventHub(analyse=self._analyse, delay=analysis_delay,
                                    max_wait=analysis_max_wait)
+        self.analysis_service = CabinetAnalysisService(self)
+        self._briefing_cache: dict[int, dict] = {}
+        self._briefing_cached_at: dict[int, float] = {}
+        self._briefing_lock = threading.RLock()
+        self._api_lock = threading.Lock()
+        self._api_timing: deque = deque(maxlen=50)
+        self._api_count = 0
+        self._api_total = 0.0
+        self._api_max = 0.0
+        self._api_last = 0.0
+        self._api_last_at: str | None = None
+        self._collection_stop = threading.Event()
+        self._collection_thread: threading.Thread | None = None
+        self._collection_lock = threading.RLock()
         self.watch_windows = bool(watch_windows)
         self._watch_stop = threading.Event()
         self._watch_thread: threading.Thread | None = None
@@ -335,6 +501,9 @@ class ApiState:
                 pass
             self.hub.start()
             events.attach(self.hub)
+            self.analysis_service.start()
+            self._recover_collections()
+            self._start_collection_monitor()
             self.workspace.add_listener(self._on_workspace_event)
             if self.watch_windows:
                 self._start_watcher()
@@ -343,15 +512,79 @@ class ApiState:
     def close(self) -> None:
         self._closed = True
         self._watch_stop.set()
+        self._collection_stop.set()
         thread = self._watch_thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=2.0)
+        collection_thread = self._collection_thread
+        if collection_thread is not None and collection_thread is not threading.current_thread():
+            collection_thread.join(timeout=2.0)
         try:
             self.live.stop(timeout=3.0)
         except Exception:                              # noqa: BLE001
             pass
+        self.analysis_service.stop(timeout=3.0)
         self.hub.stop()
         events.detach(self.hub)
+
+    def _recover_collections(self) -> None:
+        """A backend restart pauses any session that was collecting."""
+        try:
+            rows = db.campaigns(path=self.db_path)
+        except Exception:                              # noqa: BLE001
+            return
+        for row in rows:
+            try:
+                cid = int(row["id"])
+                session = collection.load_session(cid, path=self.db_path)
+                if session.get("state") in ("collecting", "paused"):
+                    collection.recover_session(cid, path=self.db_path)
+            except Exception:                          # noqa: BLE001 - one session is optional
+                pass
+
+    def _start_collection_monitor(self) -> None:
+        thread = self._collection_thread
+        if thread is not None and thread.is_alive():
+            return
+        self._collection_stop.clear()
+        self._collection_thread = threading.Thread(
+            target=self._collection_monitor_loop, name="lwc-collection-monitor", daemon=True)
+        self._collection_thread.start()
+
+    def _collection_monitor_loop(self) -> None:
+        while not self._collection_stop.is_set() and not self._closed:
+            try:
+                rows = db.campaigns(path=self.db_path)
+            except Exception:                              # noqa: BLE001
+                rows = []
+            for row in rows:
+                if self._collection_stop.is_set() or self._closed:
+                    break
+                try:
+                    self._collection_tick(int(row["id"]))
+                except Exception:                          # noqa: BLE001 - monitor never stops
+                    pass
+            self._collection_stop.wait(1.25)
+
+    def _collection_tick(self, campaign_id: int) -> None:
+        """Complete an active session when every target is current."""
+        cid = int(campaign_id)
+        with self._collection_lock:
+            session = collection.load_session(cid, path=self.db_path)
+            if session.get("state") not in ("collecting", "paused"):
+                return
+            if not collection.is_complete(cid, path=self.db_path):
+                return
+            snapshot = collection.complete_session(cid, path=self.db_path)
+            self.publish(cid, "collection_complete", detail={
+                "progress": snapshot.get("progress"),
+                "state": snapshot.get("state"),
+                "completedAt": snapshot.get("completedAt"),
+            })
+        try:
+            self.analysis_service.request(cid, kinds=["collection_complete", "cabinet_analysis"])
+        except Exception:                                  # noqa: BLE001 - collection stays complete
+            pass
 
     def _start_watcher(self) -> None:
         thread = self._watch_thread
@@ -416,12 +649,64 @@ class ApiState:
     def publish(self, campaign_id: int, kind: str, detail=None) -> int:
         return self.hub.publish(int(campaign_id), kind, detail=detail)
 
+    def _cached_briefing(self, campaign_id: int, max_age: float = 30.0) -> dict | None:
+        with self._briefing_lock:
+            briefing = self._briefing_cache.get(int(campaign_id))
+            cached_at = float(self._briefing_cached_at.get(int(campaign_id), 0.0))
+        if briefing is None:
+            return None
+        if time.time() - cached_at > max(0.0, float(max_age)):
+            return None
+        return briefing
+
+    def _store_briefing(self, campaign_id: int, briefing: dict) -> dict:
+        with self._briefing_lock:
+            self._briefing_cache[int(campaign_id)] = briefing
+            self._briefing_cached_at[int(campaign_id)] = time.time()
+        return briefing
+
     def _analyse(self, campaign_id: int, kinds) -> dict:
-        """Run the event-driven operational cycle when campaign memory changes."""
-        briefing = adapter.briefing_for(campaign_id, level="medium", path=self.db_path)
+        """Run the event-driven operational cycle when campaign memory changes.
+
+        The full strategic briefing is cached and refreshed by the bounded deep
+        analysis worker (or by the explicit briefing request), so the live
+        snapshot and API handlers are not made to wait for it on every change.
+        """
+        cid = int(campaign_id)
         executor = cycle.build_executor(self.db_path)
-        report = executor.execute(campaign_id, list(kinds))
+        report = executor.execute(cid, list(kinds))
+        briefing = self._cached_briefing(cid, max_age=30.0)
+        if briefing is None:
+            briefing = self._store_briefing(
+                cid, adapter.briefing_for(cid, level="medium", path=self.db_path))
         return {"briefing": briefing, "cycle": report, "kinds": list(kinds)}
+
+    def record_api(self, method: str, path: str, status: int, seconds: float) -> None:
+        value = max(0.0, float(seconds))
+        stamp = _iso_now()
+        with self._api_lock:
+            self._api_count += 1
+            self._api_total += value
+            self._api_max = max(self._api_max, value)
+            self._api_last = value
+            self._api_last_at = stamp
+            self._api_timing.append({
+                "at": stamp, "method": str(method or "GET")[:8],
+                "path": str(path or "")[:120], "status": int(status or 0),
+                "ms": round(value * 1000.0, 3),
+            })
+
+    def api_timing(self) -> dict:
+        with self._api_lock:
+            count = int(self._api_count)
+            return {
+                "requests": count,
+                "averageMs": round((self._api_total / count) * 1000.0, 3) if count else 0.0,
+                "maxMs": round(self._api_max * 1000.0, 3),
+                "lastMs": round(self._api_last * 1000.0, 3),
+                "lastAt": self._api_last_at,
+                "recent": list(self._api_timing)[-5:],
+            }
 
     def campaign_row(self, ref):
         text = str(ref or "").strip()
@@ -490,7 +775,10 @@ class ApiState:
         level = str(level or "medium").strip().lower()
         if level not in ("short", "medium", "detailed"):
             level = "medium"
-        return adapter.briefing_for(self.campaign_id(row), level=level, path=self.db_path)
+        cid = self.campaign_id(row)
+        briefing = adapter.briefing_for(cid, level=level, path=self.db_path)
+        self._store_briefing(cid, briefing)
+        return briefing
 
     def cycle_report(self, row) -> dict:
         cid = self.campaign_id(row)
@@ -504,25 +792,9 @@ class ApiState:
 
     def observe_clock(self, campaign_id: int, text: str) -> dict:
         """Read the in-game day and speed when the recognised text shows them."""
-        day = None
-        speed = None
-        if text:
-            match = DAY_PATTERN.search(text)
-            if match:
-                try:
-                    day = int(match.group(1))
-                except (TypeError, ValueError):
-                    day = None
-            for pattern in SPEED_PATTERNS:
-                found = pattern.search(text)
-                if not found:
-                    continue
-                try:
-                    speed = float(found.group(1).replace(",", "."))
-                except (TypeError, ValueError):
-                    speed = None
-                if speed is not None:
-                    break
+        parsed = ocr.parse_clock_text(text or "")
+        day = parsed.get("gameDay")
+        speed = parsed.get("gameSpeed")
         if day is None and speed is None:
             return db.campaign_clock(campaign_id, path=self.db_path)
         return db.set_campaign_clock(campaign_id, game_day=day, game_speed=speed,
@@ -670,6 +942,11 @@ class ApiState:
             if event.get("kind") == "error" and event.get("text") \
                     and str(event["text"]) not in errors:
                 errors.append(str(event["text"]))
+        analysis = self.analysis_service.status(cid)
+        if analysis.get("error") and str(analysis["error"]) not in errors:
+            errors.append(str(analysis["error"]))
+        session = collection.load_session(cid, path=self.db_path)
+        db_timing = db.timing()
         return {
             "campaign": {"uid": summary.get("uid"), "name": summary.get("name"),
                          "gameDay": clock.get("gameDay"),
@@ -681,14 +958,26 @@ class ApiState:
                 "window": workspace.get("window"),
                 "state": workspace.get("state"),
                 "framesSeen": live.get("frames_seen", 0),
+                "captures": live.get("captures", live.get("frames_seen", 0)),
+                "changedFrames": live.get("frames_seen", 0),
                 "analyzed": live.get("analyzed", 0),
                 "errors": live.get("errors", 0),
+                "readerErrors": live.get("reader_errors", 0),
+                "captureErrors": live.get("capture_errors", 0),
+                "unreadable": live.get("unreadable", 0),
+                "duplicates": live.get("duplicates", 0),
+                "queueReplaced": live.get("queue_replaced", live.get("dropped", 0)),
+                "inactiveWindowSkips": live.get("inactive_window_skips", 0),
+                "activeWindow": live.get("active_window", True),
+                "windowTitle": live.get("window_title") or "",
+                "captureRatePerMinute": live.get("capture_rate_per_minute", 0),
                 "lastSuccess": live.get("last_success") or "",
                 "lastSuccessAt": live.get("last_success_at"),
                 "lastObservation": live.get("last_observation") or "",
                 "lastReadSeconds": live.get("last_read_seconds"),
                 "queueDepth": live.get("queue_depth", 0),
                 "dropped": live.get("dropped", 0),
+                "timings": live.get("timings") or {},
             },
             "live": live,
             "recognition": {"lastScreen": live.get("screen"),
@@ -696,11 +985,32 @@ class ApiState:
                             "screens": screens},
             "counts": counts,
             "cycle": cycle_view,
+            "analysis": analysis,
+            "timings": {
+                "capture": {
+                    "captures": live.get("captures", live.get("frames_seen", 0)),
+                    "changedFrames": live.get("frames_seen", 0),
+                    "duplicates": live.get("duplicates", 0),
+                    "captureErrors": live.get("capture_errors", 0),
+                    "unreadable": live.get("unreadable", 0),
+                    "inactiveWindowSkips": live.get("inactive_window_skips", 0),
+                    "ratePerMinute": live.get("capture_rate_per_minute", 0),
+                },
+                "ocr": live.get("timings") or {},
+                "ministry": {"lastMs": analysis.get("durationMs"),
+                             "at": analysis.get("finishedAt")},
+                "api": self.api_timing(),
+                "database": db_timing,
+            },
+            "collection": {"state": session.get("state"),
+                           "mode": session.get("mode"),
+                           "session": session.get("id")},
             "database": {
                 "schema": db.SCHEMA_VERSION, "folder": str(db_file.parent),
                 "sizeBytes": int(size_bytes), "backups": int(backups),
                 "lastReportAt": (db.last_operation_report(cid, path=self.db_path)
                                  or {}).get("created_at"),
+                "operations": db_timing,
             },
             "dependencies": {
                 "python": sys.version.split()[0],
@@ -808,7 +1118,25 @@ class ApiState:
                 if not records:
                     out["status"] = "unreadable"
                     out["note"] = "No espionage report could be read; nothing was saved."
-            elif screen in ("strategic_map", "victory_points"):
+            elif screen in ("diplomacy", "coalition"):
+                records = reports.parse_diplomacy_records(
+                    text, source=source, observed_at=now, screen=screen)
+                if not records:
+                    out["note"] = ("No explicit nation-and-relation line was read. "
+                                   "Nothing was guessed.")
+            elif screen == "combat_report":
+                records = reports.parse_battle_records(
+                    text, source=source, observed_at=now, screen=screen)
+                if not records:
+                    out["note"] = ("No explicit battle outcome or field was read. "
+                                   "Nothing was guessed.")
+            elif screen == "victory_points":
+                records = reports.parse_standings_records(
+                    text, source=source, observed_at=now, screen=screen)
+                if not records:
+                    found = mapread.find_provinces(text, game=str(row["game"] or "call_of_war"))
+                    records = mapread.province_records(found, source=source, observed_at=now)
+            elif screen == "strategic_map":
                 found = mapread.find_provinces(text, game=str(row["game"] or "call_of_war"))
                 records = mapread.province_records(found, source=source, observed_at=now)
             elif screen in NO_TEXT_PARSER:
@@ -853,6 +1181,11 @@ class ApiState:
                 out["status"] = "stored"
                 out["note"] = (f"{out['added']} new, {out['matched']} matched, "
                                f"{out['conflicts']} conflict(s)")
+                if out["added"]:
+                    try:
+                        geography.sync_from_intel(campaign_id, path=self.db_path)
+                    except Exception:                  # noqa: BLE001 - memory must not fail
+                        pass
                 self.publish(campaign_id, "intel_text")
             else:
                 out["status"] = "no_records"
@@ -1188,6 +1521,109 @@ class ApiState:
     def liverecon_status(self) -> dict:
         return {"live": self.live.status(), "workspace": self.workspace.status()}
 
+    # --------------------------------------------------------- collection workflow
+
+    def _collection_snapshot(self, campaign_id: int) -> dict:
+        cid = int(campaign_id)
+        analysis = self.hub.analysis(cid)
+        cycle_data = None
+        if isinstance(analysis, dict) and isinstance(analysis.get("data"), dict):
+            cycle_data = analysis["data"].get("cycle")
+        return collection.snapshot(cid, path=self.db_path,
+                                   briefing=self._cached_briefing(cid, max_age=3600),
+                                   cycle=cycle_data)
+
+    def _ensure_live_for_collection(self, row) -> str:
+        cid = int(row["id"])
+        if self.live.running and self.live.campaign_id == cid:
+            return ""
+        window = self.workspace.window
+        if window is None:
+            try:
+                self.workspace.auto_detect()
+            except ValueError as exc:
+                return str(exc)
+            window = self.workspace.window
+        if window is None:
+            return ("No Call of War window is selected. Open the game, or detect or "
+                    "choose the window, then LiveRecon can read the panels you open.")
+        try:
+            self.live.start(row, window=window, params={"replace": True})
+        except ApiError as exc:
+            return exc.message
+        except Exception as exc:                       # noqa: BLE001
+            return f"{type(exc).__name__}: {exc}"
+        return ""
+
+    def collection_status(self, row) -> dict:
+        return self._collection_snapshot(self.campaign_id(row))
+
+    def collection_start(self, row, payload: dict) -> dict:
+        campaign_id = self.campaign_id(row)
+        mode = "quick" if str((payload or {}).get("mode") or "").strip().lower() == "quick" \
+            else "full"
+        with self._collection_lock:
+            snapshot = collection.start_session(campaign_id, mode=mode, path=self.db_path)
+            self.publish(campaign_id, "collection_started",
+                         detail={"mode": mode, "session": snapshot.get("session"),
+                                 "progress": snapshot.get("progress")})
+        warning = self._ensure_live_for_collection(row)
+        try:
+            self._collection_tick(campaign_id)
+        except Exception:                              # noqa: BLE001 - status still returns
+            pass
+        snapshot = self.collection_status(row)
+        if warning:
+            snapshot["warning"] = warning
+        return snapshot
+
+    def collection_action(self, row, action: str) -> dict:
+        campaign_id = self.campaign_id(row)
+        act = str(action or "").strip().lower()
+        with self._collection_lock:
+            snapshot = collection.set_state(campaign_id, act, path=self.db_path)
+            self.publish(campaign_id, "collection_" + act,
+                         detail={"state": snapshot.get("state"),
+                                 "progress": snapshot.get("progress")})
+        warning = ""
+        if act == "resume":
+            warning = self._ensure_live_for_collection(row)
+            try:
+                self._collection_tick(campaign_id)
+            except Exception:                          # noqa: BLE001
+                pass
+            snapshot = self.collection_status(row)
+        if warning:
+            snapshot["warning"] = warning
+        return snapshot
+
+    def collection_missing(self, row) -> dict:
+        data = self.collection_status(row)
+        return {
+            "generatedAt": data.get("generatedAt"),
+            "session": data.get("state"),
+            "mode": data.get("mode"),
+            "progress": data.get("progress"),
+            "missing": data.get("missing") or [],
+            "missingCount": data.get("missingCount", 0),
+            "guidance": data.get("guidance"),
+            "estimatedSeconds": data.get("estimatedSeconds"),
+            "estimatedLabel": data.get("estimatedLabel"),
+            "advisoryOnly": True, "passiveOnly": True,
+        }
+
+    def cabinet_analyze(self, row, payload: dict) -> dict:
+        campaign_id = self.campaign_id(row)
+        kinds = (payload or {}).get("kinds")
+        if not isinstance(kinds, list) or not kinds:
+            kinds = ["cabinet_analysis", "collection"]
+        kinds = [str(kind) for kind in kinds][:8]
+        status = self.analysis_service.request(campaign_id, kinds)
+        return {"accepted": True, "analysis": status}
+
+    def cabinet_analysis(self, row) -> dict:
+        return {"analysis": self.analysis_service.status(self.campaign_id(row))}
+
     # ------------------------------------------------------------------ events
 
     def events_view(self, since: int = 0, uid: str | None = None,
@@ -1270,6 +1706,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         return []
 
     def _send(self, status: int, payload):
+        self._last_status = int(status)
         if payload is None:
             body = b""
         else:
@@ -1314,6 +1751,8 @@ class ApiHandler(BaseHTTPRequestHandler):
         return hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
 
     def _dispatch(self, method: str):
+        started = time.perf_counter()
+        self._last_status = 0
         state: ApiState = self.server.api_state
         try:
             if not self._authorised():
@@ -1420,6 +1859,31 @@ class ApiHandler(BaseHTTPRequestHandler):
                     row = state.campaign_row(uid)
                     self._send(200, state.diagnostics(row))
                     return
+                if rest == ["collection"] and method == "GET":
+                    row = state.campaign_row(uid)
+                    self._send(200, state.collection_status(row))
+                    return
+                if rest == ["collection", "missing"] and method == "GET":
+                    row = state.campaign_row(uid)
+                    self._send(200, state.collection_missing(row))
+                    return
+                if len(rest) == 2 and rest[0] == "collection" and method == "POST":
+                    row = state.campaign_row(uid)
+                    if rest[1] == "start":
+                        self._send(200, state.collection_start(row, payload))
+                        return
+                    if rest[1] in ("pause", "resume", "cancel"):
+                        self._send(200, state.collection_action(row, rest[1]))
+                        return
+                    raise ApiError(404, "Not found.")
+                if rest == ["cabinet", "analyze"] and method == "POST":
+                    row = state.campaign_row(uid)
+                    self._send(202, state.cabinet_analyze(row, payload))
+                    return
+                if rest == ["cabinet", "analysis"] and method == "GET":
+                    row = state.campaign_row(uid)
+                    self._send(200, state.cabinet_analysis(row))
+                    return
                 if rest == ["clock"]:
                     row = state.campaign_row(uid)
                     if method == "GET":
@@ -1514,6 +1978,16 @@ class ApiHandler(BaseHTTPRequestHandler):
         except Exception as exc:                       # noqa: BLE001 - report, never leak token
             traceback.print_exc(file=sys.stderr)
             self._send(500, {"ok": False, "error": f"Internal error: {type(exc).__name__}: {exc}"})
+        finally:
+            try:
+                path = urlsplit(self.path).path if getattr(self, "path", None) else ""
+            except Exception:                          # noqa: BLE001
+                path = ""
+            try:
+                state.record_api(method, path, getattr(self, "_last_status", 0),
+                                 time.perf_counter() - started)
+            except Exception:                          # noqa: BLE001 - timing never breaks replies
+                pass
 
 
 class ApiServer:

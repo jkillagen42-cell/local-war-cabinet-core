@@ -67,6 +67,9 @@ class Recorder:
         self.captures = 0
         self.duplicates = 0
         self.errors = 0
+        self.inactive_skips = 0
+        self.inactive = False
+        self.failed_captures = 0
         self.bytes = 0
         self.started_at = 0.0
         self._last_hash: int | None = None
@@ -129,11 +132,19 @@ class Recorder:
                 self._stop.wait(min(0.25, self.interval))
                 continue
             self.minimized = False
+            title = capture.current_title(self.window)
+            if not capture.is_game_title(title):
+                self.inactive = True
+                self.inactive_skips += 1
+                self._stop.wait(min(0.6, max(0.25, self.interval)))
+                continue
+            self.inactive = False
             started = time.time()
             try:
                 self._capture_once()
             except Exception:
                 self.errors += 1
+                self.failed_captures += 1
             wait = self.interval - (time.time() - started)
             if wait > 0:
                 self._stop.wait(wait)
@@ -185,6 +196,11 @@ class Recorder:
             "frames": len(self.frames),
             "changes": max(0, len(self.frames) - 1),
             "duplicates": self.duplicates,
+            "errors": self.errors,
+            "failed_captures": self.failed_captures,
+            "inactive_skips": self.inactive_skips,
+            "inactive": self.inactive,
+            "window_title": capture.current_title(self.window),
             "bytes": self.bytes,
             "folder": str(self.folder),
             "paused": self.paused,
@@ -199,7 +215,9 @@ class Recorder:
         return {
             "session": self.session, "frames": [dict(f) for f in self.frames],
             "captures": self.captures, "kept": len(self.frames), "duplicates": self.duplicates,
-            "errors": self.errors, "bytes": self.bytes, "folder": str(self.folder),
+            "errors": self.errors, "failed_captures": self.failed_captures,
+            "inactive_skips": self.inactive_skips, "bytes": self.bytes,
+            "folder": str(self.folder),
             "elapsed": round((time.time() - self.started_at) if self.started_at else 0, 1),
         }
 

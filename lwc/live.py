@@ -27,7 +27,7 @@ from pathlib import Path
 from PIL import Image
 
 from . import (capture, classify, collect, db, economy, geography, intel, mapvis, military,
-               panel, paths, retention)
+               ocr, panel, paths, retention)
 from .recorder import Recorder
 
 
@@ -107,7 +107,7 @@ class LiveRecon:
                  tesseract_cmd: str = "tesseract", db_path=None, reader=None,
                  recorder_factory=None, is_minimized=None, on_event=None,
                  max_review: int = 50, campaign_owner: str = "",
-                 map_recognition: bool = False, roster=None):
+                 map_recognition: bool = False, roster=None, clock_reader=None):
         self.campaign_id = campaign_id
         self.window = window
         self.root = Path(root) if root else retention.recordings_root()
@@ -122,6 +122,8 @@ class LiveRecon:
         self.is_minimized = is_minimized or capture.is_minimized
         self.on_event = on_event
         self.campaign_owner = campaign_owner
+        self.clock_reader = clock_reader
+        self._last_clock_check = 0.0
         # Map visual recognition is opt-in so recordings/tests that use the old
         # text-only map rules keep their exact behaviour. The app turns it on for
         # the shared live engine.
@@ -158,12 +160,17 @@ class LiveRecon:
     @staticmethod
     def _fresh_stats() -> dict:
         return {"frames_seen": 0, "analyzed": 0, "errors": 0,
+                "reader_errors": 0, "unreadable": 0,
                 "provisional_added": 0, "matched": 0, "conflicts": 0,
                 "skipped_paused": 0, "skipped_minimized": 0,
                 "adaptive_backoffs": 0, "map_cache_view_hits": 0,
                 "evidence_saved": 0, "evidence_duplicates": 0, "evidence_errors": 0,
                 "processing_seconds": 0.0, "processing_max_seconds": 0.0,
-                "processing_count": 0}
+                "processing_count": 0,
+                "ocr_total_seconds": 0.0, "ocr_max_seconds": 0.0, "ocr_count": 0,
+                "queue_wait_total_seconds": 0.0, "queue_wait_max_seconds": 0.0,
+                "queue_wait_count": 0,
+                "store_total_seconds": 0.0, "store_max_seconds": 0.0, "store_count": 0}
 
     def _window_label_text(self) -> str:
         window = self.window
@@ -179,11 +186,30 @@ class LiveRecon:
 
     def _record_processing(self, seconds: float) -> None:
         value = max(0.0, float(seconds))
-        self.stats["processing_seconds"] = round(
-            self.stats.get("processing_seconds", 0.0) + value, 6)
-        self.stats["processing_max_seconds"] = round(
-            max(self.stats.get("processing_max_seconds", 0.0), value), 6)
-        self.stats["processing_count"] = int(self.stats.get("processing_count", 0)) + 1
+        with self._lock:
+            self.stats["processing_seconds"] = round(
+                self.stats.get("processing_seconds", 0.0) + value, 6)
+            self.stats["processing_max_seconds"] = round(
+                max(self.stats.get("processing_max_seconds", 0.0), value), 6)
+            self.stats["processing_count"] = int(self.stats.get("processing_count", 0)) + 1
+
+    def _record_timing(self, prefix: str, seconds: float) -> None:
+        value = max(0.0, float(seconds))
+        with self._lock:
+            self.stats[f"{prefix}_total_seconds"] = round(
+                float(self.stats.get(f"{prefix}_total_seconds", 0.0)) + value, 6)
+            self.stats[f"{prefix}_max_seconds"] = round(
+                max(float(self.stats.get(f"{prefix}_max_seconds", 0.0)), value), 6)
+            self.stats[f"{prefix}_count"] = int(self.stats.get(f"{prefix}_count", 0)) + 1
+
+    def _record_ocr(self, seconds: float) -> None:
+        self._record_timing("ocr", seconds)
+
+    def _record_queue_wait(self, seconds: float) -> None:
+        self._record_timing("queue_wait", seconds)
+
+    def _record_store(self, seconds: float) -> None:
+        self._record_timing("store", seconds)
 
     def _map_fast_path_safe(self, path: str) -> bool:
         """True when no large bright game panel covers the map."""
@@ -219,6 +245,7 @@ class LiveRecon:
             self._review.clear()
             self._processing = False
             self._active_roster = None
+            self._last_clock_check = 0.0
             self.last_screen = "unknown"
             self.last_label = ""
             self.last_observation = ""
@@ -304,12 +331,19 @@ class LiveRecon:
             "elapsed": round(time.time() - self._started_at, 1) if self._started_at else 0.0,
             "frames_seen": self.stats["frames_seen"],
             "frames_captured": int(rec_summary.get("captures", self.stats["frames_seen"]) or 0),
+            "captures": int(rec_summary.get("captures", self.stats["frames_seen"]) or 0),
             "frames_kept": int(rec_summary.get("kept", 0) or 0),
             "duplicate_frames_skipped": int(rec_summary.get("duplicates", 0) or 0),
+            "duplicates": int(rec_summary.get("duplicates", 0) or 0),
+            "queue_replaced": int(self.queue.dropped),
             "frames_dropped": int(self.queue.dropped),
+            "capture_errors": int(rec_summary.get("failed_captures",
+                                                    rec_summary.get("errors", 0)) or 0),
+            "inactive_window_skips": int(rec_summary.get("inactive_skips", 0) or 0),
             "analyzed": self.stats["analyzed"],
             "errors": self.stats["errors"],
-            "reader_errors": self.stats["errors"],
+            "reader_errors": self.stats["reader_errors"],
+            "unreadable": self.stats["unreadable"],
             "provisional_added": self.stats["provisional_added"],
             "provisional_records_created": self.stats["provisional_added"],
             "matched": self.stats["matched"],
@@ -351,8 +385,9 @@ class LiveRecon:
             path = folder / f"session-{safe}.json"
             keys = ("session", "window", "campaign_id", "started_at", "stopped_at",
                     "elapsed", "frames_captured", "frames_kept", "analyzed",
-                    "duplicate_frames_skipped", "frames_dropped", "reader_errors",
-                    "processing_seconds_total", "processing_seconds_max",
+                    "duplicate_frames_skipped", "queue_replaced", "capture_errors",
+                    "inactive_window_skips", "frames_dropped", "reader_errors",
+                    "unreadable", "processing_seconds_total", "processing_seconds_max",
                     "processing_seconds_average", "provisional_records_created",
                     "conflicts_detected", "cache_hits", "in_progress_at_stop",
                     "worker_stopped", "stop_note")
@@ -373,7 +408,9 @@ class LiveRecon:
             return
         backlog = self.queue.depth > 0
         self.stats["frames_seen"] += 1
-        self.queue.put(dict(frame))
+        payload = dict(frame)
+        payload["_queued_at"] = time.monotonic()
+        self.queue.put(payload)
         # While frames are waiting behind the worker (fast scrolling or zooming),
         # capture less often. This limits duplicate frames and disk work. When the
         # queue is empty again, return to the configured interval.
@@ -395,6 +432,12 @@ class LiveRecon:
                 break
             if self._stop.is_set():
                 break
+            queued_at = frame.pop("_queued_at", None) if isinstance(frame, dict) else None
+            if queued_at is not None:
+                try:
+                    self._record_queue_wait(time.monotonic() - float(queued_at))
+                except (TypeError, ValueError):
+                    pass
             # A frame that already passed the settle wait is an analysis in
             # progress. Pause stops new frames but lets this one finish, so its
             # result is not silently discarded.
@@ -419,6 +462,37 @@ class LiveRecon:
 
     # --------------------------------------------------------------- one frame
 
+    def _observe_clock(self, item: dict, path: str) -> None:
+        """Read day and speed from recognised text, or the top strip occasionally."""
+        now = time.monotonic()
+        try:
+            stored = db.campaign_clock(self.campaign_id, path=self.db_path)
+        except Exception:                         # noqa: BLE001 - clock is optional
+            stored = {}
+        if stored.get("gameDay") is not None and now - self._last_clock_check < 6.0:
+            return
+        if now - self._last_clock_check < 6.0:
+            return
+        self._last_clock_check = now
+        text = "\n".join(part for part in (str(item.get("text") or ""),
+                                           str(item.get("clock_text") or "")) if part)
+        parsed = ocr.parse_clock_text(text)
+        if (parsed.get("gameDay") is None and parsed.get("gameSpeed") is None
+                and self.clock_reader is not None and path):
+            try:
+                clock_text = str(self.clock_reader(path) or "")
+            except Exception:                     # noqa: BLE001 - clock is optional
+                clock_text = ""
+            if clock_text:
+                parsed = ocr.parse_clock_text(clock_text)
+        if parsed.get("gameDay") is None and parsed.get("gameSpeed") is None:
+            return
+        try:
+            db.set_campaign_clock(self.campaign_id, game_day=parsed.get("gameDay"),
+                                  game_speed=parsed.get("gameSpeed"), path=self.db_path)
+        except Exception:                         # noqa: BLE001 - clock is optional
+            pass
+
     def process_frame(self, frame: dict) -> dict:
         """Read one changed frame, store provisional facts, and log the screen."""
         path = str(frame.get("path") or "")
@@ -438,9 +512,12 @@ class LiveRecon:
         # old path ran before every map read. If map evidence is missing, the
         # normal panel-first reader still runs.
         pre_visual = None
-        if (self.map_recognition and self.reader is collect.read_screen
+        if (self.map_recognition
+                and (self.reader is collect.read_screen
+                     or getattr(self.reader, "lwc_collect_reader", False))
                 and self.last_screen == "strategic_map"
                 and self._map_fast_path_safe(path)):
+            read_started = time.perf_counter()
             try:
                 pre = mapvis.read_map(path, tesseract_cmd=self.tesseract_cmd,
                                       roster=roster, cache=self.map_cache,
@@ -449,6 +526,8 @@ class LiveRecon:
                     pre_visual = pre
             except Exception:                    # noqa: BLE001 - fall back to reader
                 pre_visual = None
+            finally:
+                self._record_ocr(time.perf_counter() - read_started)
         if pre_visual is not None:
             item = {
                 "path": path, "text": "", "ok": True, "error": None,
@@ -461,33 +540,39 @@ class LiveRecon:
                 "reader": "map visual OCR",
             }
         else:
+            read_started = time.perf_counter()
             try:
-                item = self.reader(path, self.tesseract_cmd)
-            except Exception as exc:             # noqa: BLE001 - reader failure is data
-                duration = time.perf_counter() - started
-                elapsed = round(duration, 2)
-                self._record_processing(duration)
-                self.stats["errors"] += 1
-                self.last_error = f"{type(exc).__name__}: {exc}"
-                self.last_screen = "unknown"
-                self.last_label = "Unknown"
-                self.last_read_seconds = elapsed
-                self.last_observation = f"Reader error: {self.last_error}"
-                self._log("unknown", "error", "none", elapsed, path, frame_index,
-                          f"reader error: {self.last_error}")
-                self._add_review({"screen": "unknown", "label": "Unknown",
-                                  "reason": f"Reader error: {self.last_error}",
-                                  "path": path, "frame": frame_index, "at": time.time()})
-                self._emit({"kind": "observation", "screen": "unknown", "status": "error",
-                            "text": self.last_observation, "seconds": elapsed})
-                return {"screen": "unknown", "status": "error", "records": 0, "added": 0,
-                        "matched": 0, "conflicts": 0, "seconds": elapsed}
+                try:
+                    item = self.reader(path, self.tesseract_cmd)
+                except Exception as exc:             # noqa: BLE001 - reader failure is data
+                    duration = time.perf_counter() - started
+                    elapsed = round(duration, 2)
+                    self._record_processing(duration)
+                    self.stats["errors"] += 1
+                    self.stats["reader_errors"] += 1
+                    self.last_error = f"{type(exc).__name__}: {exc}"
+                    self.last_screen = "unknown"
+                    self.last_label = "Unknown"
+                    self.last_read_seconds = elapsed
+                    self.last_observation = f"Reader error: {self.last_error}"
+                    self._log("unknown", "error", "none", elapsed, path, frame_index,
+                              f"reader error: {self.last_error}")
+                    self._add_review({"screen": "unknown", "label": "Unknown",
+                                      "reason": f"Reader error: {self.last_error}",
+                                      "path": path, "frame": frame_index, "at": time.time()})
+                    self._emit({"kind": "observation", "screen": "unknown", "status": "error",
+                                "text": self.last_observation, "seconds": elapsed})
+                    return {"screen": "unknown", "status": "error", "records": 0, "added": 0,
+                            "matched": 0, "conflicts": 0, "seconds": elapsed}
+            finally:
+                self._record_ocr(time.perf_counter() - read_started)
 
         screen = item.get("screen") or "unknown"
         label = item.get("label") or classify.label_for(screen)
         item["session"] = self.session
         item["frame"] = frame_index
         reader = item.get("reader") or "none"
+        self._observe_clock(item, path)
         # A zoomed-in map often has too little text for the classifier. If no
         # panel was found, try the cheap map reader and accept the frame as a
         # strategic map only when it really finds map evidence.
@@ -497,9 +582,13 @@ class LiveRecon:
             try:
                 visual = pre_visual
                 if visual is None:
-                    visual = mapvis.read_map(path, tesseract_cmd=self.tesseract_cmd,
-                                             roster=roster, cache=self.map_cache,
-                                             association_threshold=self.min_confidence)
+                    visual_started = time.perf_counter()
+                    try:
+                        visual = mapvis.read_map(path, tesseract_cmd=self.tesseract_cmd,
+                                                 roster=roster, cache=self.map_cache,
+                                                 association_threshold=self.min_confidence)
+                    finally:
+                        self._record_ocr(time.perf_counter() - visual_started)
                 if (visual.get("cache") or {}).get("view_hit"):
                     self.stats["map_cache_view_hits"] += 1
                 map_evidence = bool(visual.get("labels") or visual.get("counters"))
@@ -573,6 +662,7 @@ class LiveRecon:
             confidence = float(record.get("confidence", 0.5) or 0.5)
             (high if confidence >= self.min_confidence else low).append(record)
 
+        store_started = time.perf_counter()
         added = matched = conflicts = 0
         if high:
             result = intel.add_live(self.campaign_id, high, session=self.session, source=path,
@@ -583,6 +673,11 @@ class LiveRecon:
             self.stats["provisional_added"] += added
             self.stats["matched"] += matched
             self.stats["conflicts"] += conflicts
+            if added:
+                try:
+                    geography.sync_from_intel(self.campaign_id, path=self.db_path)
+                except Exception:             # noqa: BLE001 - geography must not stop live
+                    pass
 
         # Military memory: detailed army list rows and map counters, kept in
         # their own campaign tables. Failures here never stop live observation.
@@ -656,6 +751,7 @@ class LiveRecon:
         except Exception as exc:             # noqa: BLE001 - economy must not stop live
             item["economy_error"] = f"{type(exc).__name__}: {exc}"
 
+        self._record_store(time.perf_counter() - store_started)
         table = item.get("table") or {}
         status = "no_records"
         note = ""
@@ -666,6 +762,7 @@ class LiveRecon:
             self.last_error = note
         elif item.get("unreadable") or table.get("status") == "unreadable":
             status = "unreadable"
+            self.stats["unreadable"] += 1
             note = item.get("note") or "table not readable"
             self._add_review({"screen": screen, "label": label, "reason": note,
                               "path": path, "frame": frame_index, "at": time.time()})
@@ -775,6 +872,12 @@ class LiveRecon:
         with self._lock:
             state = self._state
             recorder = self.recorder
+            rec_status: dict = {}
+            if recorder is not None:
+                try:
+                    rec_status = dict(recorder.status())
+                except Exception:                # noqa: BLE001 - status must not crash the UI
+                    rec_status = {}
             if state == "observing" and self.user_paused:
                 state = "paused"
             if state == "observing" and recorder is not None:
@@ -782,11 +885,28 @@ class LiveRecon:
                     state = "paused"
                 elif getattr(recorder, "minimized", False):
                     state = "game minimized"
+                elif rec_status.get("inactive"):
+                    state = "game window inactive"
             try:
                 provisional = intel.provisional_count(self.campaign_id, path=self.db_path)
                 conflicts = intel.open_conflict_count(self.campaign_id, path=self.db_path)
             except Exception:                    # noqa: BLE001 - status must not crash the UI
                 provisional = conflicts = 0
+            elapsed = round(time.time() - self._started_at, 1) if self._started_at else 0.0
+            captures = int(rec_status.get("captures", self.stats["frames_seen"]) or 0)
+            duplicate_count = int(rec_status.get("duplicates", 0) or 0)
+            capture_errors = int(rec_status.get("failed_captures",
+                                                rec_status.get("errors", 0)) or 0)
+            queue_replaced = int(self.queue.dropped)
+            inactive_skips = int(rec_status.get("inactive_skips", 0) or 0)
+
+            def average(prefix: str) -> float:
+                count = int(self.stats.get(f"{prefix}_count", 0) or 0)
+                total = float(self.stats.get(f"{prefix}_total_seconds", 0.0) or 0.0)
+                return round((total / count) * 1000.0, 3) if count else 0.0
+
+            processing_total = float(self.stats.get("processing_seconds", 0.0) or 0.0)
+            processing_count = int(self.stats.get("processing_count", 0) or 0)
             return {
                 "state": state,
                 "running": self.running,
@@ -803,19 +923,48 @@ class LiveRecon:
                 "last_read_seconds": self.last_read_seconds,
                 "vision_active": False,
                 "queue_depth": self.queue.depth,
-                "dropped": self.queue.dropped,
+                "queue_replaced": queue_replaced,
+                "dropped": queue_replaced,
+                "frames_captured": captures,
+                "captures": captures,
+                "frames_kept": int(rec_status.get("frames", self.stats["frames_seen"]) or 0),
+                "duplicates": duplicate_count,
+                "duplicate_frames_skipped": duplicate_count,
+                "capture_errors": capture_errors,
+                "inactive_window_skips": inactive_skips,
+                "active_window": not bool(rec_status.get("inactive", False)),
+                "window_title": str(rec_status.get("window_title") or ""),
+                "capture_rate_per_minute": (round(captures / elapsed * 60.0, 2)
+                                             if elapsed > 0 else 0.0),
                 "frames_seen": self.stats["frames_seen"],
                 "analyzed": self.stats["analyzed"],
                 "errors": self.stats["errors"],
+                "reader_errors": self.stats["reader_errors"],
+                "unreadable": self.stats["unreadable"],
                 "adaptive_backoffs": self.stats["adaptive_backoffs"],
                 "map_cache_view_hits": self.stats["map_cache_view_hits"],
                 "evidence_saved": self.stats.get("evidence_saved", 0),
                 "evidence_duplicates": self.stats.get("evidence_duplicates", 0),
                 "current_interval": (round(float(getattr(self.recorder, "interval", self.interval)), 2)
                                      if self.recorder is not None else self.interval),
+                "timings": {
+                    "ocrLastMs": (round(float(self.last_read_seconds) * 1000.0, 3)
+                                  if self.last_read_seconds is not None else None),
+                    "ocrAverageMs": average("ocr"),
+                    "ocrMaxMs": round(float(self.stats.get("ocr_max_seconds", 0.0)) * 1000.0, 3),
+                    "queueWaitAverageMs": average("queue_wait"),
+                    "queueWaitMaxMs": round(
+                        float(self.stats.get("queue_wait_max_seconds", 0.0)) * 1000.0, 3),
+                    "storeAverageMs": average("store"),
+                    "storeMaxMs": round(float(self.stats.get("store_max_seconds", 0.0)) * 1000.0, 3),
+                    "processingAverageMs": (round(processing_total / processing_count * 1000.0, 3)
+                                            if processing_count else 0.0),
+                    "processingMaxMs": round(
+                        float(self.stats.get("processing_max_seconds", 0.0)) * 1000.0, 3),
+                },
                 "updates": list(self._updates),
                 "review_items": list(self._review)[-20:],
-                "elapsed": round(time.time() - self._started_at, 1) if self._started_at else 0.0,
+                "elapsed": elapsed,
             }
 
 

@@ -406,9 +406,13 @@ def resolve_conflict(conflict_id: int, accept_new: bool, path=None) -> dict:
 
 
 def records(campaign_id: int, kind: str | None = None, category: str | None = None,
-            include_stale: bool = True, limit: int = 500, path=None) -> list[dict]:
+            include_stale: bool = True, limit: int = 500, path=None,
+            since_id: int = 0) -> list[dict]:
     query = "SELECT * FROM intel_record WHERE campaign_id = ?"
     args: list = [campaign_id]
+    if int(since_id or 0) > 0:
+        query += " AND id > ?"
+        args.append(int(since_id))
     if kind:
         query += " AND kind = ?"
         args.append(kind)

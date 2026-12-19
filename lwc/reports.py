@@ -397,3 +397,180 @@ def province_records(rows: list[dict], source: str = "", observed_at: str | None
                 "observed_at": observed_at, "source": source, "screen": "province_admin",
             })
     return out
+
+
+# ------------------------------------------------- diplomacy, battles and standings
+
+_RELATIONS = {
+    "war": "War", "at war": "War", "peace": "Peace", "right of way": "Right of Way",
+    "shared map": "Shared Map", "shared intelligence": "Shared Intelligence",
+    "coalition": "Coalition", "coalition member": "Coalition",
+    "alliance": "Alliance", "allied": "Alliance", "ally": "Alliance",
+}
+_RELATION_PATTERN = "|".join(sorted((re.escape(word) for word in _RELATIONS),
+                                     key=len, reverse=True))
+_NAMED_RELATION = re.compile(
+    rf"^\s*(?:(?:relation|diplomacy|status)\s*[:\-]\s*)?"
+    rf"(?P<nation>[A-Z][A-Za-z0-9'’.\-]*(?:\s+[A-Za-z0-9'’.\-]+){{0,4}}?)\s*[:\-|]\s*"
+    rf"(?P<relation>{_RELATION_PATTERN})\s*$", re.I)
+_RELATION_FIRST = re.compile(
+    rf"^\s*(?P<relation>{_RELATION_PATTERN})\s*[:\-|]\s*"
+    rf"(?P<nation>[A-Z][A-Za-z0-9'’.\-]*(?:\s+[A-Za-z0-9'’.\-]+){{0,4}})\s*$", re.I)
+_MEMBER_LIST = re.compile(
+    r"^\s*(?P<kind>coalition|alliance)\s*(?:members?|nations?)?\s*[:\-|]\s*(?P<names>.+)$",
+    re.I)
+_BATTLE_OUTCOME = re.compile(
+    r"(?i)\b(attacker\s+won|defender\s+won|victory|defeat|draw|won|lost)\b")
+_BATTLE_FIELD = re.compile(
+    r"(?i)^\s*(?P<key>attacker|defender|province|location|outcome|result|"
+    r"losses|casualties|damage)\s*[:\-|]\s*(?P<value>.+?)\s*$")
+_RANK_LINE = re.compile(
+    r"(?i)^\s*(?P<key>rank|victory\s+points?|vp|points?|score)\s*[:#\-|]?\s*"
+    r"(?P<value>[\d,]+(?:\.\d+)?)\s*$")
+_NAMED_LINE = re.compile(
+    r"(?i)^\s*(?P<key>nation|player|country|username)\s*[:\-|]\s*(?P<value>[^\d].{1,60})$")
+
+
+def _relation_name(value: str) -> str:
+    return _RELATIONS.get(" ".join(str(value or "").lower().split()), "")
+
+
+def parse_diplomacy_records(text: str, source: str = "", observed_at: str | None = None,
+                            screen: str = "diplomacy") -> list[dict]:
+    """Read explicit relation rows and coalition/alliance member lists.
+
+    Only lines with a named nation and an explicit relation are accepted; a bare
+    word like "War" is never turned into a relation with an invented nation.
+    """
+    out: list[dict] = []
+    for line in lines(text):
+        match = _NAMED_RELATION.match(line)
+        if match:
+            relation = _relation_name(match.group("relation"))
+            nation = _clean(match.group("nation")).strip(" :-|")
+            if relation and nation and len(nation) >= 2:
+                out.append({
+                    "category": "foreign", "kind": "diplomacy", "subject": nation[:80],
+                    "attribute": "relation", "value": relation,
+                    "confidence": 0.78, "evidence_class": "observed",
+                    "observed_at": observed_at, "source": source, "screen": screen,
+                    "notes": "explicit diplomacy panel line", "data": {"raw": line[:200]},
+                })
+            continue
+        match = _RELATION_FIRST.match(line)
+        if match:
+            relation = _relation_name(match.group("relation"))
+            nation = _clean(match.group("nation")).strip(" :-|")
+            if relation and nation and len(nation) >= 2:
+                out.append({
+                    "category": "foreign", "kind": "diplomacy", "subject": nation[:80],
+                    "attribute": "relation", "value": relation,
+                    "confidence": 0.75, "evidence_class": "observed",
+                    "observed_at": observed_at, "source": source, "screen": screen,
+                    "notes": "explicit relation line", "data": {"raw": line[:200]},
+                })
+            continue
+        match = _MEMBER_LIST.match(line)
+        if match:
+            relation = _relation_name(match.group("kind"))
+            names = _clean(match.group("names"))
+            for part in re.split(r"[,;]", names):
+                nation = part.strip(" :-|[]()")
+                if len(nation) < 2 or len(nation) > 60:
+                    continue
+                if not re.search(r"[A-Za-z]", nation):
+                    continue
+                out.append({
+                    "category": "foreign", "kind": "diplomacy", "subject": nation,
+                    "attribute": "relation", "value": relation or "Coalition",
+                    "confidence": 0.7, "evidence_class": "observed",
+                    "observed_at": observed_at, "source": source, "screen": screen,
+                    "notes": "explicit coalition or alliance member list",
+                    "data": {"raw": line[:200]},
+                })
+    return out
+
+
+def parse_battle_records(text: str, source: str = "", observed_at: str | None = None,
+                         screen: str = "combat_report") -> list[dict]:
+    """Read explicit battle report fields without inventing missing values."""
+    outcome = None
+    fields: dict[str, str] = {}
+    for line in lines(text):
+        field = _BATTLE_FIELD.match(line)
+        if field:
+            key = field.group("key").lower()
+            value = _clean(field.group("value"))
+            if key in ("outcome", "result"):
+                found = _BATTLE_OUTCOME.search(value)
+                outcome = outcome or (found.group(1) if found else value)
+            else:
+                fields[key] = value
+            continue
+        if outcome is None:
+            found = _BATTLE_OUTCOME.search(line)
+            if found and any(word in line.lower() for word in
+                             ("battle", "combat", "report", "victory", "defeat", "draw")):
+                outcome = found.group(1)
+    if not outcome and not fields:
+        return []
+    subject = (fields.get("province") or fields.get("location")
+               or fields.get("attacker") or fields.get("defender") or "Battle report")
+    subject = _clean(subject)[:80] or "Battle report"
+    outcome_text = _clean(outcome).title() if outcome else "Reported"
+    losses = fields.get("losses") or fields.get("casualties") or ""
+    pieces = [outcome_text]
+    if losses:
+        pieces.append(f"losses {losses}")
+    if fields.get("attacker"):
+        pieces.append(f"attacker {fields['attacker']}")
+    if fields.get("defender"):
+        pieces.append(f"defender {fields['defender']}")
+    return [{
+        "category": "historical", "kind": "battle", "subject": subject,
+        "attribute": "outcome", "value": "; ".join(pieces)[:400],
+        "confidence": 0.7 if outcome else 0.55, "evidence_class": "observed",
+        "observed_at": observed_at, "source": source, "screen": screen,
+        "notes": "explicit battle report fields", "data": {"raw_fields": fields,
+                                                            "outcome": outcome_text},
+    }]
+
+
+def parse_standings_records(text: str, source: str = "", observed_at: str | None = None,
+                            screen: str = "victory_points") -> list[dict]:
+    """Read explicit rank, victory-point and score lines from standings panels."""
+    subject = ""
+    values: list[tuple[str, str]] = []
+    for line in lines(text):
+        named = _NAMED_LINE.match(line)
+        if named:
+            subject = _clean(named.group("value"))[:80] or subject
+            continue
+        found = _RANK_LINE.match(line)
+        if found:
+            key = found.group("key").lower()
+            value = found.group("value").replace(",", "")
+            if "rank" in key:
+                attribute = "rank"
+            elif "victory" in key or key in ("vp", "points", "point"):
+                attribute = "victory_points"
+            else:
+                attribute = "score"
+            values.append((attribute, value))
+    if not values:
+        return []
+    subject = subject or "Standings"
+    out = []
+    for attribute, value in values:
+        try:
+            numeric = float(value)
+        except ValueError:
+            continue
+        out.append({
+            "category": "historical", "kind": "report", "subject": subject,
+            "attribute": attribute, "value": value, "numeric": numeric,
+            "confidence": 0.72, "evidence_class": "observed",
+            "observed_at": observed_at, "source": source, "screen": screen,
+            "notes": "explicit standings panel line", "data": {"raw": value},
+        })
+    return out

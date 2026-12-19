@@ -173,13 +173,16 @@ class EventHub:
             for cid, kinds, revision in jobs:
                 data = None
                 error = None
+                started = time.perf_counter()
                 try:
                     if self.analyse is not None:
                         data = self.analyse(cid, kinds)
                 except Exception as exc:              # noqa: BLE001 - analysis must not stop the hub
                     error = f"{type(exc).__name__}: {exc}"
+                duration_ms = round((time.perf_counter() - started) * 1000.0, 3)
                 entry = {"campaign_id": cid, "revision": revision, "kinds": kinds,
-                         "analysed_at": _iso_now(), "error": error}
+                         "analysed_at": _iso_now(), "duration_ms": duration_ms,
+                         "error": error}
                 if data is not None:
                     entry["data"] = data
                 with self._cond:

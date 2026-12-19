@@ -20,7 +20,25 @@ from . import army_detail, classify, mapread, ocr, panel as panelread, reports
 VISION_SCREENS = {"army_info", "strategic_map", "combat_report", "newspaper", "diplomacy",
                   "coalition", "research", "military_production", "construction",
                   "resource_overview", "victory_points", "stock_market"}
-TEXT_SCREENS = {"province_admin", "espionage"}
+TEXT_SCREENS = {"province_admin", "espionage", "diplomacy", "coalition", "combat_report",
+                "victory_points"}
+
+
+def read_clock_text(path: str | Path, tesseract_cmd: str = "tesseract") -> str:
+    """Read only the top game strip for the day and speed. One small OCR job."""
+    try:
+        with Image.open(path) as image:
+            height = max(24, min(140, int(image.height * 0.12)))
+            strip = image.crop((0, 0, image.width, height))
+            for psm in (11, 6):
+                text = ocr.read_text(strip, tesseract_cmd, psm=psm, scale=2.0,
+                                     invert=True)
+                lowered = (text or "").lower()
+                if "day" in lowered or "speed" in lowered:
+                    return text
+    except Exception:                                  # noqa: BLE001 - clock is optional
+        return ""
+    return ""
 
 UNREADABLE_TABLE = ("Province Administration panel found, but the table rows were not readable. "
                     "Nothing was saved. Use Read with AI or open the panel again.")
@@ -142,10 +160,31 @@ def records_from(item: dict, campaign_owner: str = "") -> list[dict]:
         found = reports.parse_espionage(text, frame=int(item.get("frame", 0) or 0))
         item["reports"] = found
         return reports.report_records(found, source=source)
-    if screen in ("strategic_map", "victory_points"):
+    if screen in ("diplomacy", "coalition"):
+        records = reports.parse_diplomacy_records(
+            text, source=source, observed_at=item.get("observed_at"), screen=screen)
+        item["diplomacy_records"] = records
+        return records
+    if screen == "combat_report":
+        records = reports.parse_battle_records(
+            text, source=source, observed_at=item.get("observed_at"), screen=screen)
+        item["battle_records"] = records
+        return records
+    if screen == "victory_points":
+        standings = reports.parse_standings_records(
+            text, source=source, observed_at=item.get("observed_at"), screen=screen)
+        if standings:
+            item["standings_records"] = standings
+            return standings
         provinces = mapread.find_provinces(text)
         item["map_provinces"] = provinces
-        return mapread.province_records(provinces, source=source)
+        return mapread.province_records(provinces, source=source,
+                                        observed_at=item.get("observed_at"))
+    if screen == "strategic_map":
+        provinces = mapread.find_provinces(text)
+        item["map_provinces"] = provinces
+        return mapread.province_records(provinces, source=source,
+                                        observed_at=item.get("observed_at"))
     return []
 
 

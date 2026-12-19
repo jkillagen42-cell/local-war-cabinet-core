@@ -178,6 +178,41 @@ def parse_day(text: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+DAY_CLOCK = re.compile(
+    r"(?i)\b(?:game\s+)?day\s*[:#-]?\s*(\d{1,5})\b(?!\s*(?:of|availability))")
+SPEED_CLOCK = (
+    re.compile(r"(?i)\bspeed\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*[x\u00d7]?"),
+    re.compile(r"(?i)\b(\d+(?:[.,]\d+)?)\s*[x\u00d7]\s*(?:game\s*)?speed\b"),
+)
+
+
+def parse_clock_text(text: str) -> dict:
+    """Read the in-game day and speed from recognised text. Absent stays None."""
+    day = None
+    speed = None
+    if text:
+        match = DAY_CLOCK.search(text)
+        if match:
+            try:
+                day = int(match.group(1))
+            except (TypeError, ValueError):
+                day = None
+            if day is not None and not (1 <= day <= 100000):
+                day = None
+        for pattern in SPEED_CLOCK:
+            found = pattern.search(text)
+            if not found:
+                continue
+            try:
+                value = float(found.group(1).replace(",", "."))
+            except (TypeError, ValueError):
+                value = None
+            if value is not None and 0.1 <= value <= 1000:
+                speed = value
+                break
+    return {"gameDay": day, "gameSpeed": speed}
+
+
 def parse_resources(text: str) -> dict[str, float]:
     """Look for `<resource> <number>` pairs. Absent labels stay absent."""
     found: dict[str, float] = {}

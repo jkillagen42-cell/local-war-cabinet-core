@@ -725,14 +725,31 @@ def record_province_panel(campaign_id: int, rows: list[dict], owner: str = "",
 # --------------------------------------------------------------- intel bridge
 
 def sync_from_intel(campaign_id: int, path=None) -> dict:
-    """Bring fresh campaign intelligence rows into geographic memory."""
+    """Bring new campaign intelligence rows into geographic memory.
+
+    Only rows added since the previous sync are read. This keeps the hot snapshot
+    and live-observation paths cheap even after thousands of observations.
+    """
+    meta_key = f"geo_synced_intel:{int(campaign_id)}"
+    try:
+        with db.connect(path) as conn:
+            row = conn.execute("SELECT value FROM meta WHERE key = ?", (meta_key,)).fetchone()
+            since_id = int(row["value"]) if row and str(row["value"]).isdigit() else 0
+    except Exception:                         # noqa: BLE001
+        since_id = 0
     try:
         from . import intel
-        rows = intel.records(campaign_id, include_stale=False, limit=4000, path=path)
+        rows = intel.records(campaign_id, include_stale=False, limit=4000, path=path,
+                             since_id=since_id)
     except Exception:                         # noqa: BLE001
         return {"synced": 0}
     synced = 0
+    highest = since_id
     for row in rows:
+        try:
+            highest = max(highest, int(row.get("id") or 0))
+        except (TypeError, ValueError):
+            pass
         kind = row.get("kind")
         subject = _norm(row.get("subject"))
         if not subject:
@@ -820,6 +837,12 @@ def sync_from_intel(campaign_id: int, path=None) -> dict:
             confidence=confidence, path=path)
         if result.get("ok"):
             synced += 1
+    if highest > since_id:
+        try:
+            with db.connect(path) as conn:
+                db._set_meta(conn, meta_key, str(highest))
+        except Exception:                      # noqa: BLE001
+            pass
     return {"synced": synced}
 
 

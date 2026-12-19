@@ -6,7 +6,10 @@ lwc/data so game data can be updated without touching the application code.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import threading
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -15,6 +18,12 @@ from pathlib import Path
 from .paths import DATA_DIR, db_path
 
 SCHEMA_VERSION = 11
+
+# Cheap, lock-protected measurements for Diagnostics. These cover every
+# SQLite read/write operation made through connect(), so a slow database is
+# visible without logging any campaign, intelligence value or credential.
+_TIMING_LOCK = threading.Lock()
+_DB_TIMING = {"count": 0, "total": 0.0, "max": 0.0, "last": 0.0, "lastAt": None}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -644,16 +653,53 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+def _record_timing(seconds: float) -> None:
+    value = max(0.0, float(seconds))
+    with _TIMING_LOCK:
+        _DB_TIMING["count"] += 1
+        _DB_TIMING["total"] += value
+        _DB_TIMING["max"] = max(_DB_TIMING["max"], value)
+        _DB_TIMING["last"] = value
+        _DB_TIMING["lastAt"] = now_iso()
+
+
+def timing() -> dict:
+    """Measurements of database operations, for the live Diagnostics panel."""
+    with _TIMING_LOCK:
+        count = int(_DB_TIMING["count"])
+        total = float(_DB_TIMING["total"])
+        return {
+            "operations": count,
+            "totalMs": round(total * 1000.0, 3),
+            "averageMs": round((total / count) * 1000.0, 3) if count else 0.0,
+            "maxMs": round(float(_DB_TIMING["max"]) * 1000.0, 3),
+            "lastMs": round(float(_DB_TIMING["last"]) * 1000.0, 3),
+            "lastAt": _DB_TIMING["lastAt"],
+        }
+
+
 @contextmanager
 def connect(path: Path | None = None):
-    conn = sqlite3.connect(path or db_path())
+    """One SQLite connection. WAL and a busy timeout keep live capture from blocking."""
+    started = time.perf_counter()
+    conn = sqlite3.connect(path or db_path(), timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        conn.execute("PRAGMA busy_timeout = 15000")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA synchronous = NORMAL")
+    except sqlite3.Error:
+        # An older or read-only database still works without WAL.
+        pass
     try:
         yield conn
         conn.commit()
     finally:
-        conn.close()
+        try:
+            conn.close()
+        finally:
+            _record_timing(time.perf_counter() - started)
 
 
 def init_db(path: Path | None = None, reseed: bool = False) -> Path:
@@ -752,6 +798,21 @@ def _set_meta(conn, key: str, value: str) -> None:
         "INSERT INTO meta(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (key, value),
     )
+
+
+def get_meta(key: str, path: Path | None = None) -> str | None:
+    """Read one internal value (for example a collection session)."""
+    with connect(path) as conn:
+        return _get_meta(conn, str(key))
+
+
+def set_meta(key: str, value: str | None, path: Path | None = None) -> None:
+    """Store or remove one internal value. No campaign intelligence is changed."""
+    with connect(path) as conn:
+        if value is None:
+            conn.execute("DELETE FROM meta WHERE key = ?", (str(key),))
+        else:
+            _set_meta(conn, str(key), str(value))
 
 
 def seed_rulesets(conn) -> None:
@@ -1439,7 +1500,9 @@ def last_operation_report(campaign_id: int, path: Path | None = None) -> dict | 
 def backup_database(keep: int = 12, path: Path | None = None) -> Path | None:
     """Copy the campaign database to a timestamped file and prune old copies.
 
-    Runs on every start and after every analysis, so a crash cannot lose a campaign.
+    Runs on every start and after important changes. SQLite's own backup API is
+    used so a WAL database is copied consistently while live observation is
+    running; the campaign is never left half-written.
     """
     source = path or db_path()
     if not source.exists():
@@ -1450,9 +1513,29 @@ def backup_database(keep: int = 12, path: Path | None = None) -> Path | None:
     target = folder / f"cabinet-{stamp}.db"
     if target.exists():
         return target
-    with connect(source) as conn:
-        conn.execute("VACUUM")          # keeps the copy clean and small
-    target.write_bytes(source.read_bytes())
+    temporary = target.with_suffix(".tmp")
+    source_conn = None
+    target_conn = None
+    try:
+        # Checkpoint first: the verified copy must not depend on a WAL file.
+        try:
+            with connect(source) as checkpoint:
+                checkpoint.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.Error:
+            pass
+        source_conn = sqlite3.connect(source, timeout=15.0)
+        target_conn = sqlite3.connect(temporary, timeout=15.0)
+        source_conn.backup(target_conn)
+        target_conn.commit()
+    except (sqlite3.Error, OSError):
+        temporary.unlink(missing_ok=True)
+        return None
+    finally:
+        if target_conn is not None:
+            target_conn.close()
+        if source_conn is not None:
+            source_conn.close()
+    os.replace(temporary, target)
     copies = sorted(folder.glob("cabinet-*.db"))
     for old in copies[:-max(1, keep)]:
         try:

@@ -76,7 +76,7 @@ def load_memory(campaign_id: int, path=None) -> dict:
 
     return {
         "armies": safe(lambda: military.armies(campaign_id, path=path), []),
-        "provinces": safe(lambda: geography.provinces(campaign_id, path=path), []),
+        "provinces": safe(lambda: geography.provinces(campaign_id, path=path, sync=False), []),
         "economy": safe(lambda: economy.resource_state(campaign_id, path=path), {}) or {},
         "records": safe(lambda: intel.records(campaign_id, include_stale=False, limit=1000,
                                               path=path), []),

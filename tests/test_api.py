@@ -867,6 +867,108 @@ def test_api_workspace_auto_detection_and_liverecon():
         server.stop()
 
 
+# ------------------------------------------- collection and deep Cabinet analysis
+
+def test_api_collection_and_cabinet_analysis():
+    db_path = new_db_path("collection_api")
+    state = make_state(db_path)
+    server = api.ApiServer(state, port=0)
+    client = Client(server.base_url, server.token)
+    try:
+        server.start_background()
+        status, _headers, created = client.request(
+            "POST", "/v1/campaigns", {"name": "Collection API Round", "nation": "Testland"})
+        uid = created["campaign"]["uid"]
+        campaign_id = db.campaign_by_uid(uid, path=db_path)["id"]
+
+        status, _headers, listing = client.request("GET", f"/v1/campaigns/{uid}/collection")
+        check("the collection checklist is served for the campaign",
+              status == 200 and len(listing.get("requirements") or []) == 15
+              and listing.get("state") == "idle"
+              and listing.get("progress", {}).get("total") == 15
+              and listing.get("passiveOnly") is True, str(listing)[:300])
+
+        status, _headers, started = client.request(
+            "POST", f"/v1/campaigns/{uid}/collection/start", {"mode": "full"})
+        check("Collect All Intelligence starts a persisted full collection",
+              status == 200 and started.get("state") == "collecting"
+              and bool(started.get("session")) and len(started.get("targets") or []) == 15
+              and started.get("current") is not None
+              and started.get("estimatedSeconds", 0) > 0, str(started)[:400])
+        status, _headers, paused = client.request(
+            "POST", f"/v1/campaigns/{uid}/collection/pause", {})
+        check("the collection API pauses the session",
+              status == 200 and paused.get("state") == "paused", str(paused)[:200])
+        status, _headers, resumed = client.request(
+            "POST", f"/v1/campaigns/{uid}/collection/resume", {})
+        check("the collection API resumes the session",
+              status == 200 and resumed.get("state") == "collecting", str(resumed)[:200])
+        status, _headers, stopped = client.request(
+            "POST", f"/v1/campaigns/{uid}/collection/cancel", {})
+        check("the collection API cancels without deleting campaign memory",
+              status == 200 and stopped.get("state") == "cancelled", str(stopped)[:200])
+
+        status, _headers, started_quick = client.request(
+            "POST", f"/v1/campaigns/{uid}/collection/start", {"mode": "quick"})
+        check("Quick Update starts with only the missing targets",
+              status == 200 and started_quick.get("mode") == "quick"
+              and "clock" in (started_quick.get("targets") or []), str(started_quick)[:300])
+        client.request("POST", f"/v1/campaigns/{uid}/collection/cancel", {})
+        db.set_campaign_clock(campaign_id, game_day=14, game_speed=2, path=db_path)
+        intel.add_live(campaign_id, [
+            {"kind": "province", "subject": "Springfield", "attribute": "morale",
+             "value": "63%", "numeric": 63, "confidence": 0.8, "screen": "province_admin"},
+            {"kind": "resource", "subject": "food", "attribute": "stockpile",
+             "value": "9,000", "numeric": 9000, "confidence": 0.9,
+             "screen": "resource_overview"},
+        ], source="test", path=db_path)
+
+        status, _headers, accepted = client.request(
+            "POST", f"/v1/campaigns/{uid}/cabinet/analyze", {})
+        check("Deep Cabinet Analysis is accepted by the bounded worker",
+              status == 202 and accepted.get("accepted") is True
+              and accepted.get("analysis", {}).get("state") in ("queued", "running"),
+              str(accepted)[:300])
+        check("the deep Cabinet analysis finishes in the background", wait_until(
+            lambda: client.request("GET", f"/v1/campaigns/{uid}/cabinet/analysis")[2]
+            .get("analysis", {}).get("state") in ("done", "error"), 8.0),
+            str(client.request("GET", f"/v1/campaigns/{uid}/cabinet/analysis")[2])[:300])
+        status, _headers, finished = client.request(
+            "GET", f"/v1/campaigns/{uid}/cabinet/analysis")
+        analysis = finished.get("analysis", {}) if isinstance(finished, dict) else {}
+        check("the deep Cabinet analysis returns a comprehensive briefing",
+              analysis.get("state") == "done" and analysis.get("findings", 0) >= 1
+              and analysis.get("priorities", 0) >= 1 and analysis.get("durationMs", 0) >= 0,
+              str(analysis)[:300])
+        cached = state.hub.analysis(campaign_id)
+        check("the deep analysis updates the automatic analysis result",
+              isinstance(cached, dict) and isinstance(cached.get("data"), dict)
+              and cached["data"].get("deep") is True
+              and isinstance(cached["data"].get("briefing"), dict),
+              str(cached)[:300])
+
+        status, _headers, diag = client.request(
+            "GET", f"/v1/campaigns/{uid}/diagnostics")
+        capture = diag.get("capture", {}) if isinstance(diag, dict) else {}
+        check("diagnostics separate capture attempts from changed frames and failures",
+              status == 200 and "captures" in capture and "duplicates" in capture
+              and "captureErrors" in capture and "unreadable" in capture
+              and "queueReplaced" in capture and "changedFrames" in capture,
+              str(capture)[:300])
+        timings = diag.get("timings", {}) if isinstance(diag, dict) else {}
+        check("diagnostics report OCR, queue, ministry, API and database timings",
+              isinstance(timings.get("ocr"), dict)
+              and isinstance(timings.get("ministry"), dict)
+              and timings.get("ministry", {}).get("lastMs") is not None
+              and isinstance(timings.get("api"), dict)
+              and timings.get("api", {}).get("requests", 0) >= 1
+              and isinstance(timings.get("database"), dict)
+              and "operations" in timings.get("database", {}),
+              str(timings)[:400])
+    finally:
+        server.stop()
+
+
 # ------------------------------------------------------------- import endpoint
 
 def test_api_import_endpoint():
@@ -1016,6 +1118,7 @@ def main() -> int:
                  test_api_auth_health_and_cors,
                  test_api_campaign_intel_orders_events,
                  test_api_workspace_auto_detection_and_liverecon,
+                 test_api_collection_and_cabinet_analysis,
                  test_api_import_endpoint,
                  test_module_entrypoint_announces_once):
         try:

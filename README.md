@@ -7,6 +7,12 @@ calculates with documented combat rules, and shows a briefing in a movable overl
 It never clicks, never sends orders, never reads game memory and never sends a screenshot
 off this computer.
 
+> **Integration (2026-12-19):** this backend now exposes a loopback-only local API
+> (`python -m lwc.api`) for the Windows desktop and web parts of War Cabinet. It owns the
+> campaign memory, the briefing, the order lifecycle, automatic Call of War window detection
+> and continuous passive LiveRecon. See `docs/INTEGRATION_STATUS.md` for endpoints, the
+> schema v10 migration, tests and what is still unverified on Windows.
+
 ---
 
 ## 1. Research findings (verified 2026-12-13)

@@ -23,7 +23,8 @@ FILES = ["tests/test_engine.py", "tests/test_parsing.py",
          "tests/test_geography.py", "tests/test_economy.py",
          "tests/test_strategy.py", "tests/test_training.py",
          "tests/test_autonomous.py", "tests/test_worker.py",
-         "tests/test_hidden_subprocess.py"]
+         "tests/test_hidden_subprocess.py", "tests/test_api.py",
+         "tests/test_workspace_api.py", "tests/test_adapter.py"]
 
 
 def main() -> int:

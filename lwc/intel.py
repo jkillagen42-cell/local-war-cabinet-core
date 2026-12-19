@@ -113,6 +113,15 @@ def _row_to_dict(row) -> dict:
     return item
 
 
+def _records_changed(campaign_id: int, kind: str = "intel") -> None:
+    """Notify the attached event hub; a no-op when no hub is running."""
+    try:
+        from . import events
+        events.publish(campaign_id, kind)
+    except Exception:                                  # noqa: BLE001 - writes must not fail
+        pass
+
+
 def add(campaign_id: int, records: list[dict], session: str = "", source: str = "",
         commit: bool = True, path=None) -> dict:
     """Store observations. Returns {"added": n, "updated": n, "stale": n}.
@@ -173,6 +182,7 @@ def add(campaign_id: int, records: list[dict], session: str = "", source: str = 
             except Exception:            # duplicate key from a racing session
                 updated += 1
         conn.execute("UPDATE campaign SET updated_at = ? WHERE id = ?", (now, campaign_id))
+    _records_changed(campaign_id, "intel_added")
     return {"added": added, "updated": updated, "stale": staled}
 
 
@@ -267,6 +277,7 @@ def add_live(campaign_id: int, records: list[dict], session: str = "", source: s
             except Exception:            # duplicate key from a racing write
                 matched += 1
         conn.execute("UPDATE campaign SET updated_at = ? WHERE id = ?", (now, campaign_id))
+    _records_changed(campaign_id, "intel_live")
     return {"added": added, "matched": matched, "staled": staled, "revived": revived,
             "conflicts": conflicts_added}
 
@@ -348,6 +359,7 @@ def resolve_conflict(conflict_id: int, accept_new: bool, path=None) -> dict:
                 "UPDATE intel_conflict SET status = 'resolved', resolution = 'kept_confirmed', "
                 "resolved_value = ?, resolved_at = ? WHERE id = ?",
                 (row["confirmed_value"], now, row["id"]))
+            _records_changed(int(row["campaign_id"]), "conflict_resolved")
             return {"resolved": "kept_confirmed", "conflict_id": row["id"],
                     "value": row["confirmed_value"]}
         payload: dict = {}
@@ -389,6 +401,7 @@ def resolve_conflict(conflict_id: int, accept_new: bool, path=None) -> dict:
             "UPDATE intel_conflict SET status = 'resolved', resolution = 'accepted_new', "
             "resolved_value = ?, resolved_at = ? WHERE id = ?", (value_text, now, row["id"]))
         conn.execute("UPDATE campaign SET updated_at = ? WHERE id = ?", (now, row["campaign_id"]))
+        _records_changed(int(row["campaign_id"]), "conflict_resolved")
         return {"resolved": "accepted_new", "conflict_id": row["id"], "value": value_text}
 
 

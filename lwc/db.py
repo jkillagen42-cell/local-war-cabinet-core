@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .paths import DATA_DIR, db_path
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -78,7 +79,8 @@ CREATE TABLE IF NOT EXISTS campaign (
     doctrine TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    notes TEXT
+    notes TEXT,
+    campaign_uid TEXT
 );
 
 CREATE TABLE IF NOT EXISTS observation (
@@ -125,7 +127,17 @@ CREATE TABLE IF NOT EXISTS recommendation (
     confidence TEXT NOT NULL,
     stats TEXT,
     outcome TEXT,
-    outcome_at TEXT
+    outcome_at TEXT,
+    order_uid TEXT,
+    department TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Pending',
+    decision_at TEXT,
+    commander_note TEXT,
+    reason TEXT,
+    guided_steps TEXT NOT NULL DEFAULT '[]',
+    expires_at TEXT,
+    completed_at TEXT,
+    failure_reason TEXT
 );
 
 CREATE TABLE IF NOT EXISTS intel_record (
@@ -633,6 +645,20 @@ def connect(path: Path | None = None):
 
 def init_db(path: Path | None = None, reseed: bool = False) -> Path:
     target = path or db_path()
+    previous = None
+    target = Path(target)
+    if target.exists() and target.stat().st_size > 0:
+        try:
+            with connect(target) as conn:
+                previous = _get_meta(conn, "schema_version")
+        except sqlite3.Error:
+            previous = None
+    if previous and str(previous).isdigit() and int(previous) < SCHEMA_VERSION:
+        # A verified copy is written before any additive migration touches the file.
+        try:
+            backup_database(path=target)
+        except Exception:                      # noqa: BLE001 - the migration still runs
+            pass
     with connect(target) as conn:
         conn.executescript(SCHEMA)
         _set_meta(conn, "schema_version", str(SCHEMA_VERSION))
@@ -662,6 +688,38 @@ def _migrate(conn) -> None:
                       ("ocr_notes", "TEXT NOT NULL DEFAULT ''")):
         if army_columns and name not in army_columns:
             conn.execute(f"ALTER TABLE military_army ADD COLUMN {name} {ddl}")
+
+    # Schema v10: stable campaign identity for the app and its order lifecycle.
+    campaign_columns = {row["name"] for row in conn.execute("PRAGMA table_info(campaign)")}
+    if "campaign_uid" not in campaign_columns:
+        conn.execute("ALTER TABLE campaign ADD COLUMN campaign_uid TEXT")
+    for row in conn.execute(
+            "SELECT id FROM campaign WHERE campaign_uid IS NULL OR campaign_uid = ''").fetchall():
+        conn.execute("UPDATE campaign SET campaign_uid = ? WHERE id = ?",
+                     (str(uuid.uuid4()), row["id"]))
+    try:
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_campaign_uid ON campaign(campaign_uid)")
+    except sqlite3.IntegrityError:
+        pass
+
+    recommendation_columns = {row["name"] for row in conn.execute("PRAGMA table_info(recommendation)")}
+    for name, ddl in (("order_uid", "TEXT"), ("department", "TEXT NOT NULL DEFAULT ''"),
+                      ("status", "TEXT NOT NULL DEFAULT 'Pending'"), ("decision_at", "TEXT"),
+                      ("commander_note", "TEXT"), ("reason", "TEXT"),
+                      ("guided_steps", "TEXT NOT NULL DEFAULT '[]'"), ("expires_at", "TEXT"),
+                      ("completed_at", "TEXT"), ("failure_reason", "TEXT")):
+        if recommendation_columns and name not in recommendation_columns:
+            conn.execute(f"ALTER TABLE recommendation ADD COLUMN {name} {ddl}")
+    if recommendation_columns:
+        for row in conn.execute(
+                "SELECT id FROM recommendation WHERE order_uid IS NULL OR order_uid = ''").fetchall():
+            conn.execute("UPDATE recommendation SET order_uid = ? WHERE id = ?",
+                         (str(uuid.uuid4()), row["id"]))
+        try:
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_recommendation_order_uid "
+                         "ON recommendation(order_uid)")
+        except sqlite3.IntegrityError:
+            pass
 
 
 def _get_meta(conn, key: str) -> str | None:
@@ -830,13 +888,14 @@ def rules(ruleset_id: str, category: str | None = None, path: Path | None = None
 # ---------------------------------------------------------------- campaigns
 
 def create_campaign(name: str, game: str, nation: str = "", doctrine: str = "",
-                    path: Path | None = None) -> int:
+                    path: Path | None = None, uid: str | None = None) -> int:
     stamp = now_iso()
+    campaign_uid = (uid or "").strip() or str(uuid.uuid4())
     with connect(path) as conn:
         cur = conn.execute(
-            """INSERT INTO campaign(name, game, nation, doctrine, created_at, updated_at)
-               VALUES(?,?,?,?,?,?)""",
-            (name, game, nation, doctrine, stamp, stamp),
+            """INSERT INTO campaign(name, game, nation, doctrine, created_at, updated_at, campaign_uid)
+               VALUES(?,?,?,?,?,?,?)""",
+            (name, game, nation, doctrine, stamp, stamp, campaign_uid),
         )
         return int(cur.lastrowid)
 
@@ -844,6 +903,36 @@ def create_campaign(name: str, game: str, nation: str = "", doctrine: str = "",
 def campaigns(path: Path | None = None) -> list[sqlite3.Row]:
     with connect(path) as conn:
         return conn.execute("SELECT * FROM campaign ORDER BY id DESC").fetchall()
+
+
+def get_campaign(campaign_id: int, path: Path | None = None) -> sqlite3.Row | None:
+    with connect(path) as conn:
+        return conn.execute("SELECT * FROM campaign WHERE id = ?", (int(campaign_id),)).fetchone()
+
+
+def campaign_by_uid(uid: str, path: Path | None = None) -> sqlite3.Row | None:
+    value = (uid or "").strip()
+    if not value:
+        return None
+    with connect(path) as conn:
+        return conn.execute("SELECT * FROM campaign WHERE campaign_uid = ?", (value,)).fetchone()
+
+
+def ensure_campaign_uid(campaign_id: int, uid: str | None = None,
+                        path: Path | None = None) -> str:
+    """Return the stable campaign uid, creating it once when an older row has none."""
+    with connect(path) as conn:
+        row = conn.execute("SELECT campaign_uid FROM campaign WHERE id = ?",
+                           (int(campaign_id),)).fetchone()
+        if row is None:
+            raise ValueError("Campaign not found.")
+        current = (row["campaign_uid"] or "").strip()
+        if current:
+            return current
+        value = (uid or "").strip() or str(uuid.uuid4())
+        conn.execute("UPDATE campaign SET campaign_uid = ? WHERE id = ?",
+                     (value, int(campaign_id)))
+        return value
 
 
 def touch_campaign(campaign_id: int, path: Path | None = None) -> None:
@@ -948,12 +1037,90 @@ def intel_items(campaign_id: int, include_stale: bool = True, path: Path | None 
         return conn.execute(sql + " ORDER BY stale, last_seen DESC", (campaign_id,)).fetchall()
 
 
+ORDER_STATUSES = ("Pending", "Awaiting Information", "Approved", "In Progress",
+                  "Completed", "Rejected", "Failed", "Expired")
+ORDER_DECIDED = ("Completed", "Rejected", "Failed", "Expired")
+ORDER_OUTCOMES = ("Achieved", "Not Achieved", "Unknown")
+ORDER_DECISIONS = {
+    "approve": "Approved", "approved": "Approved",
+    "reject": "Rejected", "rejected": "Rejected",
+    "defer": "Awaiting Information", "deferred": "Awaiting Information",
+    "await": "Awaiting Information", "awaiting": "Awaiting Information",
+    "start": "In Progress", "in_progress": "In Progress", "progress": "In Progress",
+    "complete": "Completed", "completed": "Completed",
+    "fail": "Failed", "failed": "Failed",
+    "expire": "Expired", "expired": "Expired",
+    "pending": "Pending", "reopen": "Pending",
+}
+
+
+def normalize_order_status(value, default: str = "Pending") -> str:
+    text = str(value or "").strip()
+    if not text:
+        return default
+    key = text.casefold().replace("_", " ").replace("-", " ")
+    for status in ORDER_STATUSES:
+        if status.casefold() == key:
+            return status
+    return ORDER_DECISIONS.get(key, default)
+
+
+def normalize_order_outcome(value) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    key = text.casefold().replace("_", " ").replace("-", " ")
+    if "not" in key or "miss" in key or "fail" in key:
+        return "Not Achieved"
+    if "achiev" in key or "success" in key:
+        return "Achieved"
+    if "unknown" in key:
+        return "Unknown"
+    return "Unknown"
+
+
+def _confidence_text(value) -> str:
+    if isinstance(value, (int, float)):
+        if value >= 0.7:
+            return "High"
+        if value >= 0.4:
+            return "Moderate"
+        return "Low"
+    text = str(value or "").strip()
+    if text.casefold() in ("high", "moderate", "low"):
+        return text.capitalize()
+    return "Moderate"
+
+
+def _order_row(row) -> dict:
+    item = dict(row)
+    try:
+        item["guided_steps"] = json.loads(item.get("guided_steps") or "[]")
+    except (json.JSONDecodeError, TypeError):
+        item["guided_steps"] = []
+    if not isinstance(item["guided_steps"], list):
+        item["guided_steps"] = []
+    try:
+        stats = json.loads(item.get("stats") or "{}")
+    except (json.JSONDecodeError, TypeError):
+        stats = {}
+    item["stats"] = stats if isinstance(stats, dict) else {}
+    return item
+
+
+def _order_uid_for(row) -> str:
+    value = (dict(row).get("order_uid") or "").strip()
+    return value or str(uuid.uuid4())
+
+
 def add_recommendation(campaign_id: int, rec: dict, path: Path | None = None) -> int:
     with connect(path) as conn:
         cur = conn.execute(
             """INSERT INTO recommendation(campaign_id, created_at, category, priority, title,
-                     evidence, action, benefit, risk, confidence, stats)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                     evidence, action, benefit, risk, confidence, stats, order_uid, status)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 campaign_id,
                 now_iso(),
@@ -966,6 +1133,8 @@ def add_recommendation(campaign_id: int, rec: dict, path: Path | None = None) ->
                 rec.get("risk", ""),
                 rec.get("confidence", "Moderate"),
                 json.dumps(rec.get("stats", {})),
+                str(uuid.uuid4()),
+                normalize_order_status(rec.get("status"), "Pending"),
             ),
         )
         return int(cur.lastrowid)
@@ -985,6 +1154,153 @@ def set_recommendation_outcome(rec_id: int, outcome: str, path: Path | None = No
             "UPDATE recommendation SET outcome = ?, outcome_at = ? WHERE id = ?",
             (outcome, now_iso(), rec_id),
         )
+
+
+# ------------------------------------------------------- orders (Phase 2, v10)
+
+def add_order(campaign_id: int, order: dict, path: Path | None = None) -> dict:
+    """Insert one proposed order with its approval lifecycle (additive v10 row)."""
+    now = now_iso()
+    order_uid = str(order.get("order_uid") or order.get("id") or "").strip() or str(uuid.uuid4())
+    title = (order.get("title") or "").strip()[:300] or "Untitled order"
+    department = (order.get("department") or "").strip()[:80]
+    category = (order.get("category") or department or "Strategic Planning").strip()[:80]
+    objective = (order.get("objective") or order.get("action") or "").strip()
+    reasoning = (order.get("reasoning") or order.get("evidence") or "").strip()
+    stats = dict(order.get("stats") or {}) if isinstance(order.get("stats"), dict) else {}
+    for key in ("dedupe_key", "dedupeKey", "affected_targets", "affectedTargets",
+                "required_resources", "requiredResources", "estimated_minutes",
+                "estimatedMinutes", "objective", "reasoning", "evidence_record_ids"):
+        if order.get(key) is not None:
+            stats[key] = order.get(key)
+    guided = order.get("guided_steps") or order.get("guidedSteps") or []
+    if not isinstance(guided, list):
+        guided = []
+    outcome = normalize_order_outcome(order.get("outcome"))
+    status = normalize_order_status(order.get("status"), "Pending")
+    created_at = str(order.get("created_at") or order.get("createdAt") or now)
+    expires_at = order.get("expires_at") or order.get("expiresAt")
+    decision_at = order.get("decision_at") or order.get("decidedAt")
+    completed_at = order.get("completed_at") or order.get("completedAt")
+    confidence = _confidence_text(order.get("confidence", "Moderate"))
+    with connect(path) as conn:
+        cur = conn.execute(
+            """INSERT INTO recommendation(campaign_id, created_at, category, priority, title,
+                     evidence, action, benefit, risk, confidence, stats, outcome, outcome_at,
+                     order_uid, department, status, decision_at, commander_note, reason,
+                     guided_steps, expires_at, completed_at, failure_reason)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (int(campaign_id), created_at, category,
+             order.get("priority") or "Medium", title, reasoning, objective,
+             order.get("benefit") or order.get("expectedBenefit") or "",
+             order.get("risk") or "", confidence, json.dumps(stats), outcome,
+             now if outcome else None, order_uid, department, status,
+             decision_at, order.get("commander_note") or order.get("commanderNote"),
+             order.get("reason"), json.dumps(guided), expires_at, completed_at,
+             order.get("failure_reason") or order.get("failureReason")),
+        )
+        row = conn.execute("SELECT * FROM recommendation WHERE id = ?",
+                           (int(cur.lastrowid),)).fetchone()
+    return _order_row(row)
+
+
+def _find_order(conn, ref) -> sqlite3.Row | None:
+    if isinstance(ref, int) or (isinstance(ref, str) and ref.strip().isdigit()):
+        row = conn.execute("SELECT * FROM recommendation WHERE id = ?",
+                           (int(ref),)).fetchone()
+        if row is not None:
+            return row
+    if ref is None:
+        return None
+    return conn.execute("SELECT * FROM recommendation WHERE order_uid = ?",
+                        (str(ref).strip(),)).fetchone()
+
+
+def get_order(ref, path: Path | None = None) -> dict | None:
+    with connect(path) as conn:
+        row = _find_order(conn, ref)
+    return _order_row(row) if row is not None else None
+
+
+def orders(campaign_id: int, status: str | None = None, path: Path | None = None) -> list[dict]:
+    sql = "SELECT * FROM recommendation WHERE campaign_id = ?"
+    args: list = [int(campaign_id)]
+    if status:
+        sql += " AND status = ?"
+        args.append(normalize_order_status(status))
+    sql += " ORDER BY created_at ASC, id ASC"
+    with connect(path) as conn:
+        return [_order_row(row) for row in conn.execute(sql, args).fetchall()]
+
+
+def update_order(ref, path: Path | None = None, **fields) -> dict | None:
+    """Update an order without rewriting its history. Only given fields change."""
+    column_values: dict = {}
+    for key in ("title", "evidence", "action", "benefit", "risk", "category", "priority",
+                "decision_at", "commander_note", "reason", "expires_at", "completed_at",
+                "failure_reason"):
+        if key in fields and fields[key] is not None:
+            column_values[key] = fields[key]
+    if "department" in fields and fields["department"] is not None:
+        column_values["department"] = str(fields["department"])[:80]
+    if "status" in fields and fields["status"] is not None:
+        column_values["status"] = normalize_order_status(fields["status"])
+    if "confidence" in fields and fields["confidence"] is not None:
+        column_values["confidence"] = _confidence_text(fields["confidence"])
+    if "objective" in fields and fields["objective"] is not None:
+        column_values["action"] = fields["objective"]
+    if "guided_steps" in fields and fields["guided_steps"] is not None:
+        guided = fields["guided_steps"] if isinstance(fields["guided_steps"], list) else []
+        column_values["guided_steps"] = json.dumps(guided)
+    if "stats" in fields and isinstance(fields["stats"], dict):
+        column_values["stats"] = json.dumps(fields["stats"])
+    if "outcome" in fields:
+        outcome = normalize_order_outcome(fields.get("outcome"))
+        column_values["outcome"] = outcome
+        column_values["outcome_at"] = now_iso() if outcome else None
+    with connect(path) as conn:
+        row = _find_order(conn, ref)
+        if row is None:
+            return None
+        if column_values:
+            sets = ", ".join(f"{name} = ?" for name in column_values)
+            conn.execute(f"UPDATE recommendation SET {sets} WHERE id = ?",
+                         list(column_values.values()) + [row["id"]])
+        updated = conn.execute("SELECT * FROM recommendation WHERE id = ?",
+                               (row["id"],)).fetchone()
+    return _order_row(updated)
+
+
+def decide_order(ref, decision: str, note: str = "", reason: str = "",
+                  outcome: str | None = None, path: Path | None = None) -> dict | None:
+    """Record the Supreme Commander's decision on an order (advisory workflow)."""
+    key = str(decision or "").strip().casefold().replace("_", " ").replace("-", " ")
+    status = normalize_order_status(decision, "")
+    if not status:
+        status = ORDER_DECISIONS.get(key, "")
+    if not status:
+        raise ValueError("Unknown order decision.")
+    now = now_iso()
+    fields: dict = {"status": status}
+    if status in ("Approved", "Rejected", "Awaiting Information", "Pending"):
+        fields["decision_at"] = now
+    if status == "Completed":
+        fields["completed_at"] = now
+    if status == "Failed" and reason:
+        fields["failure_reason"] = reason
+    if reason:
+        fields["reason"] = reason
+    if note:
+        fields["commander_note"] = note
+    if outcome is not None and str(outcome).strip() != "":
+        fields["outcome"] = normalize_order_outcome(outcome)
+    updated = update_order(ref, path=path, **fields)
+    if updated is None:
+        return None
+    with connect(path) as conn:
+        conn.execute("UPDATE campaign SET updated_at = ? WHERE id = ?",
+                     (now, updated["campaign_id"]))
+    return updated
 
 
 def add_event(campaign_id: int, kind: str, description: str, delta: dict | None = None,

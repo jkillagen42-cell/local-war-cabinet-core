@@ -350,7 +350,8 @@ def record_province(campaign_id: int, name: str, fields: dict | None = None,
         if provided("infrastructure"):
             updates["infrastructure"] = _names(fields.get("infrastructure"))
         for extra in ("morale", "level", "owner_source", "victory_point_note",
-                      "fortification_note", "city_note"):
+                      "fortification_note", "city_note", "terrain", "capital",
+                      "is_capital"):
             if extra in fields and fields.get(extra) is not None:
                 data[extra] = fields.get(extra)
         if provided("notes"):

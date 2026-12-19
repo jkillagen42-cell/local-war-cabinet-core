@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from lwc import adapter, api, db, events, intel  # noqa: E402
+from lwc import adapter, api, db, events, intel, military  # noqa: E402
 from lwc.config import Settings  # noqa: E402
 
 CHECKS = {"passed": 0, "failed": 0, "messages": []}
@@ -628,6 +628,68 @@ def test_api_campaign_intel_orders_events():
               and (cycle_now.get("verification") or {}).get("verdict") in
               ("verified", "qualified", "unsupported"),
               str(cycle_now)[:300])
+
+        status, _headers, _result = client.request(
+            "POST", f"/v1/campaigns/{uid}/intel/text",
+            {"text": "Day 128\nSpeed: 2x\n" + PROVINCE_TEXT,
+             "panel": "Province Administration", "source": "test paste"})
+        check("recognised text with the game clock is accepted",
+              status == 200, str(status))
+        status, _headers, clock = client.request("GET", f"/v1/campaigns/{uid}/clock")
+        check("the game day and speed are read from recognised text",
+              clock.get("gameDay") == 128 and clock.get("gameSpeed") == 2.0,
+              str(clock)[:200])
+
+        military.record_army_observation(campaign_id, {
+            "name": "1st Army", "owner": "Testland", "side": "friendly",
+            "unit_types": [{"type": "Infantry", "count": 10, "level": 2}],
+            "location": "Springfield", "terrain": "plains",
+        }, source="test", screen="army_info", path=db_path)
+        status, _headers, snapshot = client.request("GET", f"/v1/campaigns/{uid}/snapshot")
+        observed_army = next((item for item in snapshot["campaign"]["armies"]
+                              if item["name"] == "1st Army"), None)
+        check("an observed army appears in the snapshot that feeds the Army Dossier",
+              status == 200 and observed_army is not None
+              and observed_army["units"][0]["count"] == 10,
+              str(observed_army)[:200])
+        status, _headers, dossier_army = client.request(
+            "GET", f"/v1/campaigns/{uid}/records/army/1st%20Army")
+        check("the army dossier is computed from the observed army",
+              status == 200 and dossier_army["facts"]["totalUnits"] == 10
+              and dossier_army["units"][0]["count"] == 10, str(dossier_army)[:200])
+        military.record_army_observation(campaign_id, {
+            "name": "1st Army", "owner": "Testland", "side": "friendly",
+            "unit_types": [{"type": "Infantry", "count": 20, "level": 2}],
+            "location": "Springfield", "terrain": "plains",
+        }, source="test", screen="army_info", path=db_path)
+        status, _headers, dossier_army = client.request(
+            "GET", f"/v1/campaigns/{uid}/records/army/1st%20Army")
+        check("the army dossier updates automatically after a new observation",
+              status == 200 and dossier_army["facts"]["totalUnits"] == 20
+              and dossier_army["units"][0]["count"] == 20, str(dossier_army)[:200])
+
+        status, _headers, diag = client.request("GET", f"/v1/campaigns/{uid}/diagnostics")
+        check("diagnostics report the game window, capture and monitoring state",
+              status == 200 and diag.get("campaign", {}).get("uid") == uid
+              and diag["capture"]["method"] == "client area"
+              and "workspace" in diag and "live" in diag
+              and "lastSuccessAt" in diag["capture"], str(diag)[:300])
+        check("diagnostics report recognition results and saved intelligence",
+              any(item.get("screen") == "province_admin"
+                  for item in diag["recognition"].get("screens", []))
+              and diag["counts"].get("armies", 0) >= 1
+              and diag["counts"].get("provinces", 0) >= 2
+              and diag["counts"].get("intel", 0) >= 1
+              and diag["counts"].get("screensLogged", 0) >= 1,
+              str(diag["counts"]))
+        check("diagnostics report ministry activity, the database and dependencies",
+              isinstance(diag.get("cycle"), dict) and diag["cycle"].get("chiefSummary")
+              and diag["database"].get("schema") == 11
+              and diag["database"].get("backups", 0) >= 0
+              and diag["dependencies"].get("pillow") is True
+              and diag["dependencies"].get("pytesseract") is True
+              and diag["dependencies"].get("python")
+              and isinstance(diag.get("errors"), list), str(diag)[:300])
         status, _headers, payload = client.request(
             "GET", f"/v1/events?since=0&campaign=missing-uid")
         check("events for an unknown campaign answer 404", status == 404, str(payload))

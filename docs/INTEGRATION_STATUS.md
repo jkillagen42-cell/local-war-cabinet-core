@@ -50,6 +50,16 @@ Updated 2026-12-19 (working tree; changes are local commits, not pushed or relea
 
 ## Verification on this machine (2026-12-19)
 
+### Continuous campaign and diagnostics update
+
+- **Committed:** event-driven cycle (ministries → Inspector General → Chief of Staff → saved operation report), schema v11 campaign clock and report history, `GET /v1/campaigns/{uid}/cycle`, `GET/POST …/clock`, `GET …/diagnostics`.
+- **Automatic clock:** recognised text records the in-game day and speed (for example `Day 128`, `Speed: 2x`), and the LiveRecon OCR reader wrapper stores the clock from each frame; the clock can also be set by hand.
+- **Diagnostics:** the endpoint aggregates the detected window and capture state, live counters and errors, recent recognition results, saved intelligence counts, ministry/Inspector General activity, database schema/size/backup count, dependency availability and recent errors.
+- **OCR path:** `LWC_TESSERACT_CMD` (set by the Windows shell when it finds or installs Tesseract) overrides the configured Tesseract command in the sidecar.
+- **Tests on the build Mac (Python 3.9.6, Pillow 11.3.0, pytesseract):** `test_api.py` **112/112**, `test_cycle.py` **24/24**, `test_adapter.py` **23/23**, `test_workspace_api.py` **25/25**; existing non-Tk suites were re-checked with no regressions. Web tests on Node 22.24.0: **PASS 1,787 checks**; desktop shell rebuild: **0 errors** (one pre-existing WindowsBase warning).
+
+### Earlier verification in this session
+
 - Focused tests: `test_api.py` **97/97**, `test_adapter.py` **23/23**, `test_workspace_api.py` **25/25** (Python 3.9.6, Pillow 11.3.0, pytesseract, macOS build Mac).
 - Existing non-Tk Python suites re-run: `test_engine` 12/12, `test_parsing` 5/5, `test_intel` 72/72, `test_hidden_subprocess` 9/9, `test_capture` 4/5 (Windows-only window list check).
 - Tk Python suites (`test_live`, `test_workspace`, `test_command_center`, `test_app_quality`, `test_app_intel`, `test_m1`, ...) abort on this headless Mac when a Tk root is created; they were not changed in behaviour and still need the Windows run. `test_phase3`/`test_phase4` are partial here because Tesseract is not installed.

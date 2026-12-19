@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hmac
+import importlib.util
 import json
 import os
 import re
@@ -142,7 +143,8 @@ class LiveReconService:
         kwargs = {
             "interval": interval, "settle_seconds": settle,
             "min_confidence": min_confidence, "auto_pause_minimized": auto_pause,
-            "tesseract_cmd": settings.tesseract_cmd, "db_path": self.state.db_path,
+            "tesseract_cmd": os.environ.get("LWC_TESSERACT_CMD") or settings.tesseract_cmd,
+            "db_path": self.state.db_path,
             "on_event": self._on_event, "max_review": settings.live_max_review_items,
             "map_recognition": map_recognition,
             "reader": self.state.live_reader or self._reader_for(campaign_id),
@@ -587,6 +589,134 @@ class ApiState:
                               observed_from=payload.get("observedFrom"),
                               path=self.db_path)
         return self.clock(row)
+
+    def diagnostics(self, row) -> dict:
+        """Everything the in-app diagnostic panel needs, from live data only."""
+        cid = self.campaign_id(row)
+        workspace = self.workspace.status()
+        live = self.live.status()
+        clock = self.clock(row)
+        summary = adapter.campaign_summary(row, path=self.db_path)
+        counts = dict(summary.get("counts") or {})
+        try:
+            with db.connect(self.db_path) as conn:
+                counts["economyMetrics"] = int(conn.execute(
+                    "SELECT COUNT(*) FROM econ_metric WHERE campaign_id = ?",
+                    (cid,)).fetchone()[0] or 0)
+                counts["screensLogged"] = int(conn.execute(
+                    "SELECT COUNT(*) FROM live_screen_log WHERE campaign_id = ?",
+                    (cid,)).fetchone()[0] or 0)
+                counts["observations"] = int(conn.execute(
+                    "SELECT COUNT(*) FROM observation WHERE campaign_id = ?",
+                    (cid,)).fetchone()[0] or 0)
+        except Exception:                                  # noqa: BLE001
+            pass
+        screens: list[dict] = []
+        try:
+            screens = intel.screen_log(cid, limit=8, path=self.db_path)
+        except Exception:                                  # noqa: BLE001
+            screens = []
+        cycle_entry = self.cycle_report(row)
+        cycle_data = cycle_entry.get("cycle") if isinstance(cycle_entry, dict) else None
+        ministry_summary: list[dict] = []
+        cycle_view = None
+        if isinstance(cycle_data, dict):
+            rank = {"critical": 0, "caution": 1, "unknown": 2, "sound": 3}
+            for ministry in cycle_data.get("ministries") or []:
+                items = ministry.get("findings") or []
+                severities = [str(item.get("severity") or "unknown") for item in items]
+                ministry_summary.append({
+                    "department": ministry.get("department"),
+                    "findings": len(items),
+                    "verified": sum(1 for item in items if item.get("verified")),
+                    "highest": min(severities, key=lambda value: rank.get(value, 9))
+                    if severities else "sound",
+                })
+            chief = cycle_data.get("chief") or {}
+            cycle_view = {
+                "createdAt": cycle_data.get("createdAt"),
+                "significant": bool(cycle_data.get("significant")),
+                "chiefSummary": chief.get("summary") or "",
+                "needsAttention": chief.get("needsAttention", 0),
+                "developments": [item.get("title") for item in
+                                 (chief.get("developments") or [])][:6],
+                "verification": cycle_data.get("verification") or {},
+                "ministries": ministry_summary,
+                "advisoryOnly": True,
+            }
+        db_file = Path(self.db_path) if self.db_path else paths.db_path()
+        try:
+            size_bytes = db_file.stat().st_size if db_file.exists() else 0
+        except OSError:
+            size_bytes = 0
+        try:
+            backups = len(list((db_file.parent / "backups").glob("cabinet-*.db")))
+        except OSError:
+            backups = 0
+        configured_tesseract = (os.environ.get("LWC_TESSERACT_CMD")
+                                or self.settings.tesseract_cmd)
+        tesseract_path = ""
+        if configured_tesseract:
+            found = shutil.which(configured_tesseract)
+            if found:
+                tesseract_path = found
+            elif Path(configured_tesseract).exists():
+                tesseract_path = configured_tesseract
+        errors: list[str] = []
+        for text in (live.get("lastError"), workspace.get("lastError")):
+            if text and str(text) not in errors:
+                errors.append(str(text))
+        for event in live.get("recentEvents") or []:
+            if event.get("kind") == "error" and event.get("text") \
+                    and str(event["text"]) not in errors:
+                errors.append(str(event["text"]))
+        return {
+            "campaign": {"uid": summary.get("uid"), "name": summary.get("name"),
+                         "gameDay": clock.get("gameDay"),
+                         "gameSpeed": clock.get("gameSpeed")},
+            "clock": clock,
+            "workspace": workspace,
+            "capture": {
+                "method": "client area",
+                "window": workspace.get("window"),
+                "state": workspace.get("state"),
+                "framesSeen": live.get("frames_seen", 0),
+                "analyzed": live.get("analyzed", 0),
+                "errors": live.get("errors", 0),
+                "lastSuccess": live.get("last_success") or "",
+                "lastSuccessAt": live.get("last_success_at"),
+                "lastObservation": live.get("last_observation") or "",
+                "lastReadSeconds": live.get("last_read_seconds"),
+                "queueDepth": live.get("queue_depth", 0),
+                "dropped": live.get("dropped", 0),
+            },
+            "live": live,
+            "recognition": {"lastScreen": live.get("screen"),
+                            "lastLabel": live.get("screen_label"),
+                            "screens": screens},
+            "counts": counts,
+            "cycle": cycle_view,
+            "database": {
+                "schema": db.SCHEMA_VERSION, "folder": str(db_file.parent),
+                "sizeBytes": int(size_bytes), "backups": int(backups),
+                "lastReportAt": (db.last_operation_report(cid, path=self.db_path)
+                                 or {}).get("created_at"),
+            },
+            "dependencies": {
+                "python": sys.version.split()[0],
+                "pillow": importlib.util.find_spec("PIL") is not None,
+                "pytesseract": importlib.util.find_spec("pytesseract") is not None,
+                "tesseractConfigured": configured_tesseract,
+                "tesseractFound": bool(tesseract_path),
+                "tesseractPath": tesseract_path,
+                "modelAvailable": bool(self.ollama_client is not None
+                                       or self.client_factory is not None),
+                "ollamaUrl": self.settings.ollama_url,
+            },
+            "errors": errors[:8],
+            "events": live.get("recentEvents") or [],
+            "advisoryOnly": True,
+        }
 
 
     # ------------------------------------------------------------------- intel
@@ -1285,6 +1415,10 @@ class ApiHandler(BaseHTTPRequestHandler):
                 if rest == ["cycle"] and method == "GET":
                     row = state.campaign_row(uid)
                     self._send(200, state.cycle_report(row))
+                    return
+                if rest == ["diagnostics"] and method == "GET":
+                    row = state.campaign_row(uid)
+                    self._send(200, state.diagnostics(row))
                     return
                 if rest == ["clock"]:
                     row = state.campaign_row(uid)

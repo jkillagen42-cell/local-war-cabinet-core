@@ -242,6 +242,7 @@ def campaign_summary(row, path=None) -> dict:
             "SELECT MAX(observed_at) FROM observation WHERE campaign_id = ?",
             (campaign_id,)).fetchone()[0]
     last = max([value for value in (last_intel, last_observation) if value] or [], default=None)
+    clock_value = db.campaign_clock(campaign_id, path=path)
     return {
         "id": uid,
         "uid": uid,
@@ -249,6 +250,9 @@ def campaign_summary(row, path=None) -> dict:
         "game": row["game"] or "call_of_war",
         "nation": row["nation"] or "",
         "doctrine": doctrine(row["doctrine"]),
+        "gameDay": clock_value.get("gameDay"),
+        "gameSpeed": clock_value.get("gameSpeed"),
+        "observedFrom": clock_value.get("observedFrom"),
         "createdAt": iso_time(row["created_at"]),
         "updatedAt": iso_time(row["updated_at"]),
         "lastCollection": iso_time(last) if last else None,
@@ -600,17 +604,20 @@ def _campaign_shape(campaign_id: int, path=None) -> dict | None:
     market = [offer for offer in (_market_to_app(item) for item in
                                   _intel_extra(campaign_id, "market", path=path))
               if offer is not None]
+    clock_value = db.campaign_clock(campaign_id, path=path)
+    day_of_game = clock_value.get("gameDay")
     return {
         "id": uid,
         "name": row["name"],
         "nation": {
             "name": nation_name,
             "doctrine": fallback_doctrine,
-            "dayOfGame": 1,
+            "dayOfGame": int(day_of_game) if isinstance(day_of_game, int) else 1,
             "victoryPoints": 0,
             "provinceCount": 0,
             "isPremium": False,
         },
+        "clock": clock_value,
         "createdAt": iso_time(row["created_at"], db.now_iso()),
         "updatedAt": iso_time(row["updated_at"], db.now_iso()),
         "provinces": provinces,

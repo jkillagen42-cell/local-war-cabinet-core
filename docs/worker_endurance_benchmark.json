@@ -1,0 +1,185 @@
+{
+  "benchmark": "standalone_worker_endurance",
+  "generated_at": "2026-12-17T08:55:19+00:00",
+  "local_only": true,
+  "network_used": false,
+  "existing_data_preserved": true,
+  "data_folder_removed": true,
+  "config": {
+    "speed": "accelerated",
+    "max_cpu_percent": 60.0,
+    "max_ram_mb": 300.0,
+    "max_daily_minutes": 60.0,
+    "train_only_when_idle": false,
+    "checkpoint_every": 1,
+    "unseen_evaluations": 2,
+    "max_iterations_per_run": 16
+  },
+  "requested_iterations": 16,
+  "phase1": {
+    "seconds": 20.379,
+    "iterations": 16,
+    "long_term_turns": 4,
+    "checkpoints": 16,
+    "cpu_seconds": 10.923,
+    "effective_cpu_percent_of_wall": 53.6,
+    "avg_cpu_percent_of_wall": 71.4,
+    "peak_ram_mb": 35.2,
+    "db_before_mb": 0.109,
+    "db_after_mb": 1.914,
+    "db_growth_bytes": 1892352,
+    "db_growth_mb": 1.805
+  },
+  "duplicate_start_refused": true,
+  "duplicate_reason": "A Training Worker is already running; duplicate workers are prevented.",
+  "recovery": {
+    "simulated_unexpected_shutdown": true,
+    "recovered_count": 1,
+    "status_after_recovery": "interrupted",
+    "resumed": true,
+    "extra_iterations_completed": 2,
+    "iterations_after_recovery": 18,
+    "checkpoints_before_recovery": 16,
+    "checkpoints_after_recovery": 18,
+    "recovery_preserved_state": true
+  },
+  "final": {
+    "worker_status": "idle",
+    "cycle_status": "completed",
+    "iterations": 18,
+    "checkpoints": 18,
+    "total_cpu_seconds": 12.329,
+    "avg_iteration_s": 0.972,
+    "avg_cpu_percent_of_wall": 70.5,
+    "peak_ram_mb": 36.4,
+    "process_working_set_mb": 34.5,
+    "process_peak_working_set_mb": 36.8,
+    "db_growth_mb": 2.031,
+    "campaign_files_after": 18,
+    "avg_score_delta": 0.58,
+    "avg_objective_delta": -0.09,
+    "genuine_improvements": 1,
+    "difficulty_changes": 1,
+    "lessons_recorded": 46,
+    "verdicts": {
+      "genuinely_improving": 1,
+      "not_yet": 16,
+      "declining": 1
+    }
+  },
+  "learning_performance": {
+    "scenarios_attempted": 9,
+    "curriculum_attempt_total": 18,
+    "difficulty_by_scenario": {
+      "army_composition": "easy",
+      "coalition_strategy": "easy",
+      "combat_simulation": "easy",
+      "defensive_planning": "easy",
+      "diplomacy": "easy",
+      "economic_development": "easy",
+      "long_term_strategic_planning": "normal",
+      "military_production": "easy",
+      "offensive_planning": "easy"
+    },
+    "long_term": {
+      "score_before": 56.41,
+      "score_after": 66.14,
+      "objective_before": 50.3,
+      "objective_after": 54.9,
+      "overall_before": 45.0,
+      "overall_after": 51.3,
+      "turns_before": 0,
+      "turns_after": 4,
+      "max_turns": 48,
+      "incomplete_mechanics": 7
+    },
+    "repetition_alone_never_raised_difficulty": true
+  },
+  "supervisor_effectiveness": {
+    "assessments_recorded": 18,
+    "genuine_verdicts": 1,
+    "verdict_counts": {
+      "genuinely_improving": 1,
+      "not_yet": 16,
+      "declining": 1
+    },
+    "blocked_or_non_genuine_iterations": 17,
+    "unseen_evaluations": 36,
+    "distinct_unseen_seeds": 36,
+    "seen_seed_reuse_refused": true,
+    "training_agent_grades_itself": false
+  },
+  "repeated_failures": {
+    "non_genuine_iterations": 17,
+    "longest_repeated_failure_run": 17
+  },
+  "repeated_mistakes": {
+    "counts": {},
+    "repeated": {},
+    "max_repeated_mistake": 0
+  },
+  "unseen_scenario_improvement": {
+    "iterations_with_positive_score_and_objective_delta": 1,
+    "average_unseen_score_first_half": 79.9,
+    "average_unseen_score_second_half": 58.9,
+    "unseen_score_change": -21.000000000000007,
+    "average_unseen_objective": 61.61,
+    "mean_score_delta_by_scenario": {
+      "long_term_strategic_planning": 15.1,
+      "army_composition": 0.0,
+      "coalition_strategy": 0.0,
+      "combat_simulation": 0.0,
+      "defensive_planning": 0.1,
+      "diplomacy": 0.0,
+      "economic_development": 0.2,
+      "military_production": -4.9,
+      "offensive_planning": 0.0
+    },
+    "supervisor_confirmed": true
+  },
+  "checkpoint_reliability": {
+    "iterations": 18,
+    "iterations_with_checkpoint": 18,
+    "all_iterations_checkpointed": true,
+    "latest_exercise_campaign_checkpoints": 1,
+    "latest_checkpoint_restore_ok": true
+  },
+  "retention": {
+    "settings": {
+      "keep_cycle_iterations": 8,
+      "keep_campaign_files": 50,
+      "keep_archive_rows": 5000,
+      "keep_sync_packages": 500,
+      "mode": "archive first; live growth stays bounded"
+    },
+    "cycle_rows_archived": 10,
+    "live_cycle_rows_after": 8,
+    "archive_rows_present": 10,
+    "campaign_files_moved": 0,
+    "live_mb_before_retention": 2.141,
+    "live_mb_after_retention": 1.977,
+    "live_reduction_bytes": 176128,
+    "archive_mb": 0.219,
+    "history_preserved": true
+  },
+  "workers": {
+    "leftover_threads": [],
+    "worker_thread_alive": false,
+    "lock_present": false,
+    "training_workers": 0
+  },
+  "verification": {
+    "no_duplicate_workers": true,
+    "lock_released": true,
+    "measured_cpu": true,
+    "measured_ram": true,
+    "measured_db_growth": true,
+    "checkpoints_reliable": true,
+    "recovery_measured": true,
+    "learning_measured": true,
+    "supervisor_measured": true,
+    "unseen_improvement_measured": true,
+    "retention_measured": true
+  },
+  "passed": true
+}

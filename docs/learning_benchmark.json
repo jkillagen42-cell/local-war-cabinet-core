@@ -1,0 +1,1373 @@
+{
+  "benchmark": "learned_policy_matched_held_out",
+  "generated_at": "2026-12-17T12:41:30+00:00",
+  "local_only": true,
+  "network_used": false,
+  "temporary_data_used": true,
+  "algorithm": {
+    "name": "linear_q_learning_with_experience_replay",
+    "policy_file": "lwc/policy.py",
+    "feature_count": 42,
+    "alpha": 0.12,
+    "gamma": 0.92,
+    "training_seed_range": "500000-599999 (isolated)",
+    "validation_seed_range": "600000-699999 (isolated)",
+    "test_seed_range": "800000-899999 (held out, never trained or selected on)",
+    "supervisor_baseline_range": "700000+ (fixed balanced policy)"
+  },
+  "config": {
+    "rounds": 4,
+    "generations_per_round": 3,
+    "episodes_per_round": 4,
+    "replay_updates": 80,
+    "validation_episodes": 3,
+    "turns": 12,
+    "difficulty": "normal"
+  },
+  "summary": {
+    "scenarios": 13,
+    "learned_average_score": 84.45,
+    "balanced_baseline_average_score": 76.33,
+    "best_fixed_oracle_average_score": 77.83,
+    "learned_beats_balanced_count": 10,
+    "learned_beats_best_fixed_count": 10,
+    "improved_between_rounds_count": 8,
+    "supervisor_verdicts": {
+      "genuinely_improving": 9,
+      "not_yet": 4
+    },
+    "genuine_improving_count": 9,
+    "model_versions_created": 30,
+    "replay_rows_retained": 7392,
+    "elapsed_seconds": 49.16,
+    "data_bytes": 28336128
+  },
+  "scenarios": [
+    {
+      "scenario": "economic_development",
+      "title": "Build the home industry",
+      "test_seeds": [
+        800001,
+        800012,
+        800023,
+        800034,
+        800045
+      ],
+      "untrained_score": 91.6,
+      "untrained_objective": 100.0,
+      "balanced_baseline_score": 91.6,
+      "fixed_policies": {
+        "balanced": {
+          "score": 91.6,
+          "objective_progress": 100.0
+        },
+        "economy_first": {
+          "score": 91.7,
+          "objective_progress": 100.0
+        },
+        "defense_first": {
+          "score": 49.2,
+          "objective_progress": 44.4
+        },
+        "aggressive": {
+          "score": 67.7,
+          "objective_progress": 64.9
+        },
+        "diplomatic": {
+          "score": 91.4,
+          "objective_progress": 100.0
+        }
+      },
+      "best_fixed_policy": "economy_first",
+      "best_fixed_score": 91.7,
+      "learned_final_score": 98.7,
+      "learned_final_objective": 100.0,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": false,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 91.6,
+          "validation_after": 98.7,
+          "train_score": 98.7,
+          "held_out_score": 98.7,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.6759
+        },
+        {
+          "round": 2,
+          "validation_before": 98.7,
+          "validation_after": 98.7,
+          "train_score": 98.7,
+          "held_out_score": 98.7,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7331
+        },
+        {
+          "round": 3,
+          "validation_before": 98.7,
+          "validation_after": 98.7,
+          "train_score": 98.7,
+          "held_out_score": 98.7,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.77
+        },
+        {
+          "round": 4,
+          "validation_before": 98.7,
+          "validation_after": 98.7,
+          "train_score": 98.7,
+          "held_out_score": 98.7,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8042
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 7.1,
+      "supervisor_objective_delta": 0.0,
+      "supervisor_blockers": [],
+      "model_version": 1
+    },
+    {
+      "scenario": "resource_management",
+      "title": "Keep the stockpiles alive",
+      "test_seeds": [
+        801001,
+        801012,
+        801023,
+        801034,
+        801045
+      ],
+      "untrained_score": 35.3,
+      "untrained_objective": 28.8,
+      "balanced_baseline_score": 42.7,
+      "fixed_policies": {
+        "balanced": {
+          "score": 42.7,
+          "objective_progress": 38.8
+        },
+        "economy_first": {
+          "score": 35.3,
+          "objective_progress": 28.8
+        },
+        "defense_first": {
+          "score": 32.1,
+          "objective_progress": 25.6
+        },
+        "aggressive": {
+          "score": 31.4,
+          "objective_progress": 21.2
+        },
+        "diplomatic": {
+          "score": 34.5,
+          "objective_progress": 28.7
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 42.7,
+      "learned_final_score": 53.7,
+      "learned_final_objective": 52.1,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": true,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 35.3,
+          "validation_after": 41.9,
+          "train_score": 41.9,
+          "held_out_score": 41.9,
+          "held_out_objective": 30.6,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 120,
+          "replay_updates": 240,
+          "duration_s": 0.5454
+        },
+        {
+          "round": 2,
+          "validation_before": 41.9,
+          "validation_after": 41.9,
+          "train_score": 41.9,
+          "held_out_score": 41.9,
+          "held_out_objective": 30.6,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 120,
+          "replay_updates": 240,
+          "duration_s": 0.6073
+        },
+        {
+          "round": 3,
+          "validation_before": 41.9,
+          "validation_after": 44.7,
+          "train_score": 44.7,
+          "held_out_score": 44.7,
+          "held_out_objective": 34.6,
+          "promoted": true,
+          "active_version": 2,
+          "steps": 120,
+          "replay_updates": 240,
+          "duration_s": 0.7072
+        },
+        {
+          "round": 4,
+          "validation_before": 44.7,
+          "validation_after": 53.7,
+          "train_score": 53.7,
+          "held_out_score": 53.7,
+          "held_out_objective": 52.1,
+          "promoted": true,
+          "active_version": 3,
+          "steps": 120,
+          "replay_updates": 240,
+          "duration_s": 0.734
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 11.0,
+      "supervisor_objective_delta": 13.3,
+      "supervisor_blockers": [],
+      "model_version": 3
+    },
+    {
+      "scenario": "research_priorities",
+      "title": "Choose research that pays",
+      "test_seeds": [
+        802001,
+        802012,
+        802023,
+        802034,
+        802045
+      ],
+      "untrained_score": 21.3,
+      "untrained_objective": 0.0,
+      "balanced_baseline_score": 62.6,
+      "fixed_policies": {
+        "balanced": {
+          "score": 62.6,
+          "objective_progress": 63.4
+        },
+        "economy_first": {
+          "score": 37.9,
+          "objective_progress": 23.52
+        },
+        "defense_first": {
+          "score": 17.8,
+          "objective_progress": 0.0
+        },
+        "aggressive": {
+          "score": 20.2,
+          "objective_progress": 0.0
+        },
+        "diplomatic": {
+          "score": 21.16,
+          "objective_progress": 0.0
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 62.6,
+      "learned_final_score": 64.98,
+      "learned_final_objective": 61.24,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": false,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 21.3,
+          "validation_after": 66.77,
+          "train_score": 66.77,
+          "held_out_score": 64.98,
+          "held_out_objective": 61.24,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.6111
+        },
+        {
+          "round": 2,
+          "validation_before": 66.77,
+          "validation_after": 66.77,
+          "train_score": 66.77,
+          "held_out_score": 64.98,
+          "held_out_objective": 61.24,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.6505
+        },
+        {
+          "round": 3,
+          "validation_before": 66.77,
+          "validation_after": 66.77,
+          "train_score": 66.77,
+          "held_out_score": 64.98,
+          "held_out_objective": 61.24,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7229
+        },
+        {
+          "round": 4,
+          "validation_before": 66.77,
+          "validation_after": 66.77,
+          "train_score": 66.77,
+          "held_out_score": 64.98,
+          "held_out_objective": 61.24,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8054
+        }
+      ],
+      "supervisor_verdict": "not_yet",
+      "supervisor_score_delta": 2.8,
+      "supervisor_objective_delta": -1.3,
+      "supervisor_blockers": [],
+      "model_version": 1
+    },
+    {
+      "scenario": "military_production",
+      "title": "Turn industry into an army",
+      "test_seeds": [
+        803001,
+        803012,
+        803023,
+        803034,
+        803045
+      ],
+      "untrained_score": 41.1,
+      "untrained_objective": 26.3,
+      "balanced_baseline_score": 78.3,
+      "fixed_policies": {
+        "balanced": {
+          "score": 78.3,
+          "objective_progress": 86.8
+        },
+        "economy_first": {
+          "score": 41.3,
+          "objective_progress": 26.3
+        },
+        "defense_first": {
+          "score": 50.7,
+          "objective_progress": 45.1
+        },
+        "aggressive": {
+          "score": 73.4,
+          "objective_progress": 74.0
+        },
+        "diplomatic": {
+          "score": 40.96,
+          "objective_progress": 26.3
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 78.3,
+      "learned_final_score": 97.1,
+      "learned_final_objective": 100.0,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": true,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 41.1,
+          "validation_after": 94.5,
+          "train_score": 94.5,
+          "held_out_score": 94.5,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.6866
+        },
+        {
+          "round": 2,
+          "validation_before": 94.5,
+          "validation_after": 94.5,
+          "train_score": 94.5,
+          "held_out_score": 94.5,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7062
+        },
+        {
+          "round": 3,
+          "validation_before": 94.5,
+          "validation_after": 96.8,
+          "train_score": 96.8,
+          "held_out_score": 96.8,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8001
+        },
+        {
+          "round": 4,
+          "validation_before": 96.8,
+          "validation_after": 97.1,
+          "train_score": 97.1,
+          "held_out_score": 97.1,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 3,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8386
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 18.8,
+      "supervisor_objective_delta": 13.2,
+      "supervisor_blockers": [],
+      "model_version": 3
+    },
+    {
+      "scenario": "defensive_planning",
+      "title": "Hold the border",
+      "test_seeds": [
+        804001,
+        804012,
+        804023,
+        804034,
+        804045
+      ],
+      "untrained_score": 62.9,
+      "untrained_objective": 51.3,
+      "balanced_baseline_score": 92.3,
+      "fixed_policies": {
+        "balanced": {
+          "score": 92.3,
+          "objective_progress": 100.0
+        },
+        "economy_first": {
+          "score": 62.9,
+          "objective_progress": 51.3
+        },
+        "defense_first": {
+          "score": 92.4,
+          "objective_progress": 100.0
+        },
+        "aggressive": {
+          "score": 63.0,
+          "objective_progress": 58.0
+        },
+        "diplomatic": {
+          "score": 62.2,
+          "objective_progress": 51.3
+        }
+      },
+      "best_fixed_policy": "defense_first",
+      "best_fixed_score": 92.4,
+      "learned_final_score": 97.6,
+      "learned_final_objective": 100.0,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": true,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 62.9,
+          "validation_after": 96.2,
+          "train_score": 96.2,
+          "held_out_score": 96.2,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.6918
+        },
+        {
+          "round": 2,
+          "validation_before": 96.2,
+          "validation_after": 96.3,
+          "train_score": 96.3,
+          "held_out_score": 96.3,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7609
+        },
+        {
+          "round": 3,
+          "validation_before": 96.3,
+          "validation_after": 96.3,
+          "train_score": 96.3,
+          "held_out_score": 96.3,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8024
+        },
+        {
+          "round": 4,
+          "validation_before": 96.3,
+          "validation_after": 97.6,
+          "train_score": 97.6,
+          "held_out_score": 97.6,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 3,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8543
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 5.3,
+      "supervisor_objective_delta": 0.0,
+      "supervisor_blockers": [],
+      "model_version": 3
+    },
+    {
+      "scenario": "offensive_planning",
+      "title": "Take the contested province",
+      "test_seeds": [
+        805001,
+        805012,
+        805023,
+        805034,
+        805045
+      ],
+      "untrained_score": 24.1,
+      "untrained_objective": 0.0,
+      "balanced_baseline_score": 58.4,
+      "fixed_policies": {
+        "balanced": {
+          "score": 58.4,
+          "objective_progress": 42.7
+        },
+        "economy_first": {
+          "score": 24.3,
+          "objective_progress": 0.0
+        },
+        "defense_first": {
+          "score": 20.9,
+          "objective_progress": 0.0
+        },
+        "aggressive": {
+          "score": 52.4,
+          "objective_progress": 42.7
+        },
+        "diplomatic": {
+          "score": 24.1,
+          "objective_progress": 0.0
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 58.4,
+      "learned_final_score": 57.6,
+      "learned_final_objective": 42.7,
+      "learned_beats_balanced": false,
+      "learned_beats_or_matches_best_fixed": false,
+      "improved_between_rounds": true,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 24.1,
+          "validation_after": 24.5,
+          "train_score": 24.5,
+          "held_out_score": 24.5,
+          "held_out_objective": 0.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7246
+        },
+        {
+          "round": 2,
+          "validation_before": 24.5,
+          "validation_after": 24.5,
+          "train_score": 24.5,
+          "held_out_score": 24.5,
+          "held_out_objective": 0.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7498
+        },
+        {
+          "round": 3,
+          "validation_before": 24.5,
+          "validation_after": 55.3,
+          "train_score": 55.3,
+          "held_out_score": 55.3,
+          "held_out_objective": 42.7,
+          "promoted": true,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8468
+        },
+        {
+          "round": 4,
+          "validation_before": 55.3,
+          "validation_after": 57.6,
+          "train_score": 57.6,
+          "held_out_score": 57.6,
+          "held_out_objective": 42.7,
+          "promoted": true,
+          "active_version": 3,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8689
+        }
+      ],
+      "supervisor_verdict": "not_yet",
+      "supervisor_score_delta": -0.8,
+      "supervisor_objective_delta": 0.0,
+      "supervisor_blockers": [],
+      "model_version": 3
+    },
+    {
+      "scenario": "army_composition",
+      "title": "Balance the stack",
+      "test_seeds": [
+        806001,
+        806012,
+        806023,
+        806034,
+        806045
+      ],
+      "untrained_score": 45.2,
+      "untrained_objective": 29.3,
+      "balanced_baseline_score": 90.6,
+      "fixed_policies": {
+        "balanced": {
+          "score": 90.6,
+          "objective_progress": 100.0
+        },
+        "economy_first": {
+          "score": 45.3,
+          "objective_progress": 29.3
+        },
+        "defense_first": {
+          "score": 45.6,
+          "objective_progress": 34.7
+        },
+        "aggressive": {
+          "score": 54.3,
+          "objective_progress": 44.0
+        },
+        "diplomatic": {
+          "score": 44.88,
+          "objective_progress": 29.3
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 90.6,
+      "learned_final_score": 101.0,
+      "learned_final_objective": 100.0,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": true,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 45.2,
+          "validation_after": 97.7,
+          "train_score": 97.7,
+          "held_out_score": 97.7,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.6498
+        },
+        {
+          "round": 2,
+          "validation_before": 97.7,
+          "validation_after": 100.8,
+          "train_score": 100.8,
+          "held_out_score": 100.8,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7496
+        },
+        {
+          "round": 3,
+          "validation_before": 100.8,
+          "validation_after": 100.8,
+          "train_score": 100.8,
+          "held_out_score": 100.8,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7794
+        },
+        {
+          "round": 4,
+          "validation_before": 100.8,
+          "validation_after": 101.0,
+          "train_score": 101.0,
+          "held_out_score": 101.0,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 3,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8287
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 10.4,
+      "supervisor_objective_delta": 0.0,
+      "supervisor_blockers": [],
+      "model_version": 3
+    },
+    {
+      "scenario": "combat_simulation",
+      "title": "Practice limited battles",
+      "test_seeds": [
+        807001,
+        807012,
+        807023,
+        807034,
+        807045
+      ],
+      "untrained_score": 43.0,
+      "untrained_objective": 28.0,
+      "balanced_baseline_score": 92.2,
+      "fixed_policies": {
+        "balanced": {
+          "score": 92.2,
+          "objective_progress": 89.3
+        },
+        "economy_first": {
+          "score": 43.1,
+          "objective_progress": 28.0
+        },
+        "defense_first": {
+          "score": 46.5,
+          "objective_progress": 37.6
+        },
+        "aggressive": {
+          "score": 77.3,
+          "objective_progress": 74.9
+        },
+        "diplomatic": {
+          "score": 43.0,
+          "objective_progress": 28.0
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 92.2,
+      "learned_final_score": 91.4,
+      "learned_final_objective": 93.3,
+      "learned_beats_balanced": false,
+      "learned_beats_or_matches_best_fixed": false,
+      "improved_between_rounds": true,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 43.0,
+          "validation_after": 79.5,
+          "train_score": 79.5,
+          "held_out_score": 79.5,
+          "held_out_objective": 74.9,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.719
+        },
+        {
+          "round": 2,
+          "validation_before": 79.5,
+          "validation_after": 91.2,
+          "train_score": 91.2,
+          "held_out_score": 91.2,
+          "held_out_objective": 93.3,
+          "promoted": true,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7787
+        },
+        {
+          "round": 3,
+          "validation_before": 91.2,
+          "validation_after": 91.4,
+          "train_score": 91.4,
+          "held_out_score": 91.4,
+          "held_out_objective": 93.3,
+          "promoted": true,
+          "active_version": 3,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8032
+        },
+        {
+          "round": 4,
+          "validation_before": 91.4,
+          "validation_after": 91.4,
+          "train_score": 91.4,
+          "held_out_score": 91.4,
+          "held_out_objective": 93.3,
+          "promoted": false,
+          "active_version": 3,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8902
+        }
+      ],
+      "supervisor_verdict": "not_yet",
+      "supervisor_score_delta": -0.8,
+      "supervisor_objective_delta": 4.0,
+      "supervisor_blockers": [],
+      "model_version": 3
+    },
+    {
+      "scenario": "territorial_expansion",
+      "title": "Expand into neutral land",
+      "test_seeds": [
+        808001,
+        808012,
+        808023,
+        808034,
+        808045
+      ],
+      "untrained_score": 58.7,
+      "untrained_objective": 54.7,
+      "balanced_baseline_score": 93.8,
+      "fixed_policies": {
+        "balanced": {
+          "score": 93.8,
+          "objective_progress": 100.0
+        },
+        "economy_first": {
+          "score": 58.8,
+          "objective_progress": 54.7
+        },
+        "defense_first": {
+          "score": 55.2,
+          "objective_progress": 54.7
+        },
+        "aggressive": {
+          "score": 53.0,
+          "objective_progress": 54.7
+        },
+        "diplomatic": {
+          "score": 58.5,
+          "objective_progress": 54.7
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 93.8,
+      "learned_final_score": 96.8,
+      "learned_final_objective": 100.0,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": false,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 58.7,
+          "validation_after": 96.8,
+          "train_score": 96.8,
+          "held_out_score": 96.8,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 1.3907
+        },
+        {
+          "round": 2,
+          "validation_before": 96.8,
+          "validation_after": 96.8,
+          "train_score": 96.8,
+          "held_out_score": 96.8,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 1.1034
+        },
+        {
+          "round": 3,
+          "validation_before": 96.8,
+          "validation_after": 96.8,
+          "train_score": 96.8,
+          "held_out_score": 96.8,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 1.1528
+        },
+        {
+          "round": 4,
+          "validation_before": 96.8,
+          "validation_after": 96.8,
+          "train_score": 96.8,
+          "held_out_score": 96.8,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7953
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 3.0,
+      "supervisor_objective_delta": 0.0,
+      "supervisor_blockers": [],
+      "model_version": 1
+    },
+    {
+      "scenario": "diplomacy",
+      "title": "Keep one border quiet",
+      "test_seeds": [
+        809001,
+        809012,
+        809023,
+        809034,
+        809045
+      ],
+      "untrained_score": 30.4,
+      "untrained_objective": 13.3,
+      "balanced_baseline_score": 58.08,
+      "fixed_policies": {
+        "balanced": {
+          "score": 58.08,
+          "objective_progress": 53.3
+        },
+        "economy_first": {
+          "score": 30.5,
+          "objective_progress": 13.3
+        },
+        "defense_first": {
+          "score": 26.9,
+          "objective_progress": 13.3
+        },
+        "aggressive": {
+          "score": 29.2,
+          "objective_progress": 13.3
+        },
+        "diplomatic": {
+          "score": 58.08,
+          "objective_progress": 53.3
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 58.08,
+      "learned_final_score": 65.28,
+      "learned_final_objective": 56.0,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": true,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 30.4,
+          "validation_after": 61.6,
+          "train_score": 61.6,
+          "held_out_score": 61.18,
+          "held_out_objective": 56.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.6773
+        },
+        {
+          "round": 2,
+          "validation_before": 61.6,
+          "validation_after": 63.5,
+          "train_score": 63.5,
+          "held_out_score": 63.5,
+          "held_out_objective": 56.0,
+          "promoted": true,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7115
+        },
+        {
+          "round": 3,
+          "validation_before": 63.5,
+          "validation_after": 64.4,
+          "train_score": 64.4,
+          "held_out_score": 63.98,
+          "held_out_objective": 53.3,
+          "promoted": true,
+          "active_version": 3,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7991
+        },
+        {
+          "round": 4,
+          "validation_before": 64.4,
+          "validation_after": 65.7,
+          "train_score": 65.7,
+          "held_out_score": 65.28,
+          "held_out_objective": 56.0,
+          "promoted": true,
+          "active_version": 4,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8271
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 7.5,
+      "supervisor_objective_delta": 2.7,
+      "supervisor_blockers": [],
+      "model_version": 4
+    },
+    {
+      "scenario": "coalition_strategy",
+      "title": "Make the coalition work",
+      "test_seeds": [
+        810001,
+        810012,
+        810023,
+        810034,
+        810045
+      ],
+      "untrained_score": 43.3,
+      "untrained_objective": 30.7,
+      "balanced_baseline_score": 86.4,
+      "fixed_policies": {
+        "balanced": {
+          "score": 86.4,
+          "objective_progress": 100.0
+        },
+        "economy_first": {
+          "score": 43.4,
+          "objective_progress": 30.7
+        },
+        "defense_first": {
+          "score": 39.8,
+          "objective_progress": 30.7
+        },
+        "aggressive": {
+          "score": 41.2,
+          "objective_progress": 30.7
+        },
+        "diplomatic": {
+          "score": 86.4,
+          "objective_progress": 100.0
+        }
+      },
+      "best_fixed_policy": "balanced",
+      "best_fixed_score": 86.4,
+      "learned_final_score": 86.4,
+      "learned_final_objective": 100.0,
+      "learned_beats_balanced": false,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": false,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 43.3,
+          "validation_after": 86.4,
+          "train_score": 86.4,
+          "held_out_score": 86.4,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7273
+        },
+        {
+          "round": 2,
+          "validation_before": 86.4,
+          "validation_after": 86.4,
+          "train_score": 86.4,
+          "held_out_score": 86.4,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7623
+        },
+        {
+          "round": 3,
+          "validation_before": 86.4,
+          "validation_after": 86.4,
+          "train_score": 86.4,
+          "held_out_score": 86.4,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8142
+        },
+        {
+          "round": 4,
+          "validation_before": 86.4,
+          "validation_after": 86.4,
+          "train_score": 86.4,
+          "held_out_score": 86.4,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.9219
+        }
+      ],
+      "supervisor_verdict": "not_yet",
+      "supervisor_score_delta": 0.0,
+      "supervisor_objective_delta": 0.0,
+      "supervisor_blockers": [],
+      "model_version": 1
+    },
+    {
+      "scenario": "victory_point_management",
+      "title": "Control the victory points",
+      "test_seeds": [
+        811001,
+        811012,
+        811023,
+        811034,
+        811045
+      ],
+      "untrained_score": 93.1,
+      "untrained_objective": 100.0,
+      "balanced_baseline_score": 88.9,
+      "fixed_policies": {
+        "balanced": {
+          "score": 88.9,
+          "objective_progress": 100.0
+        },
+        "economy_first": {
+          "score": 93.3,
+          "objective_progress": 100.0
+        },
+        "defense_first": {
+          "score": 89.6,
+          "objective_progress": 100.0
+        },
+        "aggressive": {
+          "score": 92.4,
+          "objective_progress": 100.0
+        },
+        "diplomatic": {
+          "score": 92.96,
+          "objective_progress": 100.0
+        }
+      },
+      "best_fixed_policy": "economy_first",
+      "best_fixed_score": 93.3,
+      "learned_final_score": 93.1,
+      "learned_final_objective": 100.0,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": false,
+      "improved_between_rounds": false,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 93.1,
+          "validation_after": 93.1,
+          "train_score": 93.1,
+          "held_out_score": 93.1,
+          "held_out_objective": 100.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7093
+        },
+        {
+          "round": 2,
+          "validation_before": 93.1,
+          "validation_after": 93.1,
+          "train_score": 93.1,
+          "held_out_score": 93.1,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7591
+        },
+        {
+          "round": 3,
+          "validation_before": 93.1,
+          "validation_after": 93.1,
+          "train_score": 93.1,
+          "held_out_score": 93.1,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7846
+        },
+        {
+          "round": 4,
+          "validation_before": 93.1,
+          "validation_after": 93.1,
+          "train_score": 93.1,
+          "held_out_score": 93.1,
+          "held_out_objective": 100.0,
+          "promoted": false,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8588
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 4.2,
+      "supervisor_objective_delta": 0.0,
+      "supervisor_blockers": [],
+      "model_version": 1
+    },
+    {
+      "scenario": "long_term_strategic_planning",
+      "title": "Plan past the next battle",
+      "test_seeds": [
+        812001,
+        812012,
+        812023,
+        812034,
+        812045
+      ],
+      "untrained_score": 71.3,
+      "untrained_objective": 64.6,
+      "balanced_baseline_score": 56.4,
+      "fixed_policies": {
+        "balanced": {
+          "score": 56.4,
+          "objective_progress": 53.5
+        },
+        "economy_first": {
+          "score": 71.3,
+          "objective_progress": 64.6
+        },
+        "defense_first": {
+          "score": 61.6,
+          "objective_progress": 57.4
+        },
+        "aggressive": {
+          "score": 69.2,
+          "objective_progress": 66.9
+        },
+        "diplomatic": {
+          "score": 69.24,
+          "objective_progress": 63.06
+        }
+      },
+      "best_fixed_policy": "economy_first",
+      "best_fixed_score": 71.3,
+      "learned_final_score": 94.2,
+      "learned_final_objective": 92.5,
+      "learned_beats_balanced": true,
+      "learned_beats_or_matches_best_fixed": true,
+      "improved_between_rounds": true,
+      "experience_rounds": [
+        {
+          "round": 1,
+          "validation_before": 71.3,
+          "validation_after": 92.4,
+          "train_score": 92.4,
+          "held_out_score": 92.4,
+          "held_out_objective": 88.0,
+          "promoted": true,
+          "active_version": 1,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.7657
+        },
+        {
+          "round": 2,
+          "validation_before": 92.4,
+          "validation_after": 93.7,
+          "train_score": 93.7,
+          "held_out_score": 93.7,
+          "held_out_objective": 88.9,
+          "promoted": true,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.8286
+        },
+        {
+          "round": 3,
+          "validation_before": 93.7,
+          "validation_after": 93.7,
+          "train_score": 93.7,
+          "held_out_score": 93.7,
+          "held_out_objective": 88.9,
+          "promoted": false,
+          "active_version": 2,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.851
+        },
+        {
+          "round": 4,
+          "validation_before": 93.7,
+          "validation_after": 94.2,
+          "train_score": 94.2,
+          "held_out_score": 94.2,
+          "held_out_objective": 92.5,
+          "promoted": true,
+          "active_version": 3,
+          "steps": 144,
+          "replay_updates": 240,
+          "duration_s": 0.9247
+        }
+      ],
+      "supervisor_verdict": "genuinely_improving",
+      "supervisor_score_delta": 37.8,
+      "supervisor_objective_delta": 39.0,
+      "supervisor_blockers": [],
+      "model_version": 3
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "source": "user LocalWarCabinet captures folder, Call of War monitoring session 2026-12-16",
+  "note": "Real gameplay screenshots used as test evidence. Not verified ground truth.",
+  "captures": [
+    {"file": "capture-120949.png", "local_time": "2026-12-16 12:09:49", "size": [1920, 1059], "view": "zoomed-out strategic map"},
+    {"file": "capture-121102.png", "local_time": "2026-12-16 12:11:02", "size": [1920, 1059], "view": "zoomed-in map near HOLTON and OLATHE"}
+  ]
+}

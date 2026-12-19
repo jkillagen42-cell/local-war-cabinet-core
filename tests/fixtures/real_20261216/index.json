@@ -1,0 +1,205 @@
+{
+  "session": "20261216-105929",
+  "frames": [
+    {
+      "index": 1,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0001.jpg",
+      "at": 0.07698178291320801,
+      "hash": 2815615509222351655,
+      "change_box": null,
+      "method": "PrintWindow",
+      "bytes": 333971,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 2,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0002.jpg",
+      "at": 12.18961215019226,
+      "hash": 15785982435914900259,
+      "change_box": [
+        0,
+        0,
+        1572,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 280135,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 3,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0003.jpg",
+      "at": 68.68868041038513,
+      "hash": 16386179325181233007,
+      "change_box": [
+        0,
+        8,
+        1572,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 275729,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 4,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0004.jpg",
+      "at": 83.8147931098938,
+      "hash": 2815615509222351655,
+      "change_box": [
+        0,
+        16,
+        1376,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 334255,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 5,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0005.jpg",
+      "at": 85.81377148628235,
+      "hash": 12041247831942980391,
+      "change_box": [
+        0,
+        72,
+        940,
+        868
+      ],
+      "method": "PrintWindow",
+      "bytes": 307744,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 6,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0006.jpg",
+      "at": 87.83360266685486,
+      "hash": 11749626510185533215,
+      "change_box": [
+        68,
+        72,
+        1228,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 241953,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 7,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0007.jpg",
+      "at": 88.82836556434631,
+      "hash": 12042373731845085983,
+      "change_box": [
+        872,
+        72,
+        1228,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 273049,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 8,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0008.jpg",
+      "at": 129.21550631523132,
+      "hash": 2815615509222351655,
+      "change_box": [
+        0,
+        16,
+        1128,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 334542,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 9,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0009.jpg",
+      "at": 132.2480170726776,
+      "hash": 2815704018899115807,
+      "change_box": [
+        0,
+        8,
+        1572,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 185376,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 10,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0010.jpg",
+      "at": 145.372079372406,
+      "hash": 2815703194804371263,
+      "change_box": [
+        64,
+        16,
+        1288,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 153212,
+      "size": [
+        1908,
+        951
+      ]
+    },
+    {
+      "index": 11,
+      "path": "LocalWarCabinet/recordings\\20261216-105929\\frame-0011.jpg",
+      "at": 161.54373264312744,
+      "hash": 2815615509222351655,
+      "change_box": [
+        0,
+        8,
+        1572,
+        951
+      ],
+      "method": "PrintWindow",
+      "bytes": 333915,
+      "size": [
+        1908,
+        951
+      ]
+    }
+  ],
+  "captures": 162,
+  "kept": 11,
+  "duplicates": 151,
+  "errors": 0,
+  "bytes": 3053881,
+  "folder": "LocalWarCabinet/recordings\\20261216-105929",
+  "elapsed": 163.4
+}

@@ -1,0 +1,147 @@
+{
+  "benchmark": "sustained_offline_continuous_learning",
+  "generated_at": "2026-12-17T08:04:15+00:00",
+  "local_only": true,
+  "network_used": false,
+  "existing_data_preserved": true,
+  "data_folder_removed": true,
+  "config": {
+    "speed": "accelerated",
+    "max_cpu_percent": 25.0,
+    "max_ram_mb": 300.0,
+    "max_daily_minutes": 60.0,
+    "train_only_when_idle": false,
+    "checkpoint_every": 1,
+    "unseen_evaluations": 2,
+    "max_iterations_per_run": 8
+  },
+  "requested_iterations": 8,
+  "phase1": {
+    "status": "completed",
+    "seconds": 22.105,
+    "iterations": 8,
+    "long_term_turns": 4,
+    "checkpoints": 8,
+    "cpu_seconds": 5.234,
+    "effective_cpu_percent_of_wall": 23.7,
+    "peak_ram_mb": 33.5,
+    "db_growth_mb": 1.184
+  },
+  "duplicate_start_refused": true,
+  "duplicate_reason": "A continuous learning worker is already active; duplicate workers are prevented.",
+  "recovery": {
+    "simulated_unexpected_shutdown": true,
+    "recovered_count": 1,
+    "status_after_recovery": "interrupted",
+    "checkpoint_available": "auto-cycle-1-iter-8",
+    "checkpoint_before_recovery": 8,
+    "resumed": true,
+    "extra_iterations_completed": 2,
+    "iterations_after_recovery": 10,
+    "recovery_preserved_state": true
+  },
+  "final": {
+    "cycle_status": "completed",
+    "iterations": 10,
+    "total_iteration_records": 10,
+    "checkpoints": 10,
+    "cpu_seconds": 6.593,
+    "avg_iteration_s": 1.006,
+    "avg_cpu_percent_of_wall": 65.6,
+    "peak_ram_mb": 33.7,
+    "process_working_set_mb": 33.2,
+    "process_peak_working_set_mb": 33.7,
+    "db_before_mb": 0.055,
+    "db_after_mb": 1.238,
+    "db_growth_bytes": 1241088,
+    "db_growth_mb": 1.184,
+    "campaign_files_before": 0,
+    "campaign_files_after": 10,
+    "avg_score_delta": 1.05,
+    "avg_objective_delta": -0.16,
+    "genuine_improvements": 1,
+    "difficulty_changes": 1,
+    "lessons_recorded": 22,
+    "verdicts": {
+      "genuinely_improving": 1,
+      "not_yet": 8,
+      "declining": 1
+    }
+  },
+  "long_term_campaign": {
+    "owner_id": 1,
+    "title": "Long-term Campaign #1",
+    "scenario": "long_term_strategic_planning",
+    "max_turns": 48,
+    "turns_before": 0,
+    "turns_after": 4,
+    "score_before": 56.41,
+    "score_after": 66.14,
+    "objective_progress_before": 50.3,
+    "objective_progress_after": 54.9,
+    "overall_progress_before": 45.0,
+    "overall_progress_after": 51.3,
+    "incomplete_mechanics": [
+      "Hidden enemy units, fog of war and player skill are represented by simple defence numbers.",
+      "Combat uses one deterministic strength comparison with a small seeded roll, not the full unit-by-unit battle engine.",
+      "Numeric building and research costs/times are not published on the official wiki; this sandbox uses labelled practice values only.",
+      "Stock Market depth, morale influences, weather, terrain details and supply lines are simplified.",
+      "Diplomacy and coalition behaviour is rule-based, not other human players.",
+      "Scenario runs 16 turns; real campaign events are not simulated.",
+      "Long-term campaign condenses many turns into practice turns; real player activity, alliances and seasonal events are simplified."
+    ]
+  },
+  "adaptive_curriculum": {
+    "trained_scenarios": [
+      "army_composition",
+      "coalition_strategy",
+      "combat_simulation",
+      "defensive_planning",
+      "diplomacy",
+      "economic_development",
+      "long_term_strategic_planning",
+      "military_production",
+      "offensive_planning"
+    ],
+    "difficulty_by_scenario": {
+      "army_composition": "easy",
+      "coalition_strategy": "easy",
+      "combat_simulation": "easy",
+      "defensive_planning": "easy",
+      "diplomacy": "easy",
+      "economic_development": "easy",
+      "long_term_strategic_planning": "normal",
+      "military_production": "easy",
+      "offensive_planning": "easy"
+    },
+    "scenarios_attempted": 9,
+    "repetition_alone_did_not_raise_difficulty": true
+  },
+  "supervisor_effectiveness": {
+    "assessments_recorded": 10,
+    "genuine_verdicts": 1,
+    "verdict_counts": {
+      "genuinely_improving": 1,
+      "not_yet": 8,
+      "declining": 1
+    },
+    "blocked_iterations": 9,
+    "iterations_with_supervisor_blockers": 9,
+    "training_agent_grades_itself": false
+  },
+  "workers": {
+    "cycle_threads_alive_after": [],
+    "training_workers_after": 0,
+    "active_cycle": false
+  },
+  "verification": {
+    "no_duplicate_workers": true,
+    "no_worker_left_behind": true,
+    "measured_cpu": true,
+    "measured_ram": true,
+    "measured_db_growth": true,
+    "improvement_measured": true,
+    "recovery_measured": true
+  },
+  "passed": true
+}

@@ -1,0 +1,86 @@
+{
+  "build": {
+    "built": true,
+    "bytes": 576965,
+    "file_count": 75,
+    "launcher": "lwc-worker",
+    "manifest": "<project>/dist/lwc-worker-linux-0.1.0.manifest.json",
+    "no_network": true,
+    "package": "<project>/dist/lwc-worker-linux-0.1.0.tar.gz",
+    "package_name": "lwc-worker-linux-0.1.0.tar.gz",
+    "remote_deployed": false,
+    "sha256": "185bb4eeab37d9ee81e6a2b7914b6707879c39d89d6c150136cb904aea99c46a",
+    "system_changes": false
+  },
+  "verification": {
+    "bytes": 576965,
+    "checks": [
+      {
+        "detail": "",
+        "name": "package file exists",
+        "passed": true
+      },
+      {
+        "detail": "",
+        "name": "package SHA-256 matches sidecar file",
+        "passed": true
+      },
+      {
+        "detail": "[]",
+        "name": "archive has no absolute paths, links or traversal entries",
+        "passed": true
+      },
+      {
+        "detail": "",
+        "name": "package has one top-level folder",
+        "passed": true
+      },
+      {
+        "detail": "",
+        "name": "manifest exists",
+        "passed": true
+      },
+      {
+        "detail": "[]",
+        "name": "every manifest file checksum matches",
+        "passed": true
+      },
+      {
+        "detail": "",
+        "name": "canonical version and knowledge format are pinned",
+        "passed": true
+      },
+      {
+        "detail": "",
+        "name": "launcher exists and is executable",
+        "passed": true
+      },
+      {
+        "detail": "",
+        "name": "launcher installs no service and no system changes",
+        "passed": true
+      },
+      {
+        "detail": "",
+        "name": "installation notes exist",
+        "passed": true
+      },
+      {
+        "detail": "ASS] CPU-first with no GPU model loaded\n- [PASS] idle detection result is explicit\n- [PASS] worker refuses start without explicit authorization\n- [PASS] explicit worker authorization succeeds\n- [PASS] standalone worker starts with a single lock\n- [PASS] worker completes one persistent cycle iteration\n- [PASS] local experience database records the exercise\n- [PASS] worker lock is released cleanly after stop\n- [PASS] no duplicate worker threads remain\nOverall standalone runtime verification: PASS\n",
+        "name": "extracted package runs local worker verification",
+        "passed": true
+      },
+      {
+        "detail": "[]",
+        "name": "worker and sync modules contain no network client or server code",
+        "passed": true
+      }
+    ],
+    "note": "Verified locally by extracting to a temporary folder. No deployment or system change was made.",
+    "package": "<project>/dist/lwc-worker-linux-0.1.0.tar.gz",
+    "passed": true,
+    "remote_deployed": false,
+    "sha256": "185bb4eeab37d9ee81e6a2b7914b6707879c39d89d6c150136cb904aea99c46a",
+    "system_changes": false
+  }
+}

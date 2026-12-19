@@ -1,0 +1,142 @@
+{
+  "schema_version": 2,
+  "case_id": "20261216-112918-strategic_map-cfc6c84c",
+  "screen": "strategic_map",
+  "screen_label": "Strategic Map",
+  "status": "draft",
+  "confirmed": false,
+  "created_at": "2026-12-16T17:29:18+00:00",
+  "confirmed_at": null,
+  "updated_at": "2026-12-16T17:29:18+00:00",
+  "source": "recording 20261216-105929 frame 6",
+  "image": "screen.jpg",
+  "images": [
+    "screen.jpg"
+  ],
+  "frames": [
+    {
+      "image": "screen.jpg",
+      "source": "LocalWarCabinet/recordings\\20261216-105929\\frame-0006.jpg",
+      "source_name": "frame-0006.jpg",
+      "captured_at": "2026-12-16T11:00:56-06:00",
+      "frame": 6,
+      "sha256": "cfc6c84c5b65f8c31ea380ff42d373b31bf74d2cbaa76c36e5a52b31a559643e"
+    }
+  ],
+  "image_hashes": [
+    "cfc6c84c5b65f8c31ea380ff42d373b31bf74d2cbaa76c36e5a52b31a559643e"
+  ],
+  "sha256": "cfc6c84c5b65f8c31ea380ff42d373b31bf74d2cbaa76c36e5a52b31a559643e",
+  "size": [
+    1908,
+    951
+  ],
+  "records": [
+    {
+      "kind": "province",
+      "subject": "Abledorf Linkier",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Sioux City",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Kansas City",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "MOVING",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Lebanon",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "REFUELING",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Arins",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Bomber",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Squadron",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Chicago",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Lake Huron",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Regiment",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Olathe",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Topeka",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "UNDER ATTACK",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    }
+  ],
+  "notes": "Imported from a real Call of War recording as an unverified draft. Records are reader output, not verified ground truth."
+}

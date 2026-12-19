@@ -1,0 +1,36 @@
+{
+  "schema_version": 2,
+  "case_id": "20261216-112849-unknown-b5b80a63",
+  "screen": "unknown",
+  "screen_label": "unknown",
+  "status": "draft",
+  "confirmed": false,
+  "created_at": "2026-12-16T17:28:49+00:00",
+  "confirmed_at": null,
+  "updated_at": "2026-12-16T17:28:49+00:00",
+  "source": "recording 20261216-105929 frame 1",
+  "image": "screen.jpg",
+  "images": [
+    "screen.jpg"
+  ],
+  "frames": [
+    {
+      "image": "screen.jpg",
+      "source": "LocalWarCabinet/recordings\\20261216-105929\\frame-0001.jpg",
+      "source_name": "frame-0001.jpg",
+      "captured_at": "2026-12-16T10:59:29-06:00",
+      "frame": 1,
+      "sha256": "b5b80a63cdc811548de9a64e494f2ca354381fb273d031a9d75a5993abb7deb5"
+    }
+  ],
+  "image_hashes": [
+    "b5b80a63cdc811548de9a64e494f2ca354381fb273d031a9d75a5993abb7deb5"
+  ],
+  "sha256": "b5b80a63cdc811548de9a64e494f2ca354381fb273d031a9d75a5993abb7deb5",
+  "size": [
+    1908,
+    951
+  ],
+  "records": [],
+  "notes": "Imported from a real Call of War recording as an unverified draft. Records are reader output, not verified ground truth."
+}

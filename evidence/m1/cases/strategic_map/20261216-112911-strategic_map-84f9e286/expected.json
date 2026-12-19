@@ -1,0 +1,79 @@
+{
+  "schema_version": 2,
+  "case_id": "20261216-112911-strategic_map-84f9e286",
+  "screen": "strategic_map",
+  "screen_label": "Strategic Map",
+  "status": "draft",
+  "confirmed": false,
+  "created_at": "2026-12-16T17:29:11+00:00",
+  "confirmed_at": null,
+  "updated_at": "2026-12-16T17:29:11+00:00",
+  "source": "recording 20261216-105929 frame 5",
+  "image": "screen.jpg",
+  "images": [
+    "screen.jpg"
+  ],
+  "frames": [
+    {
+      "image": "screen.jpg",
+      "source": "LocalWarCabinet/recordings\\20261216-105929\\frame-0005.jpg",
+      "source_name": "frame-0005.jpg",
+      "captured_at": "2026-12-16T11:00:54-06:00",
+      "frame": 5,
+      "sha256": "84f9e286dd02599088faef2f4f827ccdf947d714c41b1727ba6bba68473079b9"
+    }
+  ],
+  "image_hashes": [
+    "84f9e286dd02599088faef2f4f827ccdf947d714c41b1727ba6bba68473079b9"
+  ],
+  "sha256": "84f9e286dd02599088faef2f4f827ccdf947d714c41b1727ba6bba68473079b9",
+  "size": [
+    1908,
+    951
+  ],
+  "records": [
+    {
+      "kind": "province",
+      "subject": "Sioux Cit",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "MOVING",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Tonto",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Sioux",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Wocrro",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    },
+    {
+      "kind": "province",
+      "subject": "Reins",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    }
+  ],
+  "notes": "Imported from a real Call of War recording as an unverified draft. Records are reader output, not verified ground truth."
+}

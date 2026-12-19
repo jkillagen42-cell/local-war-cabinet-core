@@ -1,0 +1,139 @@
+{
+  "project": "Local War Cabinet",
+  "checkpoint_name": "source-preservation-2026-12-19",
+  "development_checkpoint_date": "2026-12-17",
+  "repository_prepared_date": "2026-12-19",
+  "repository": "local-war-cabinet-core",
+  "purpose": "Preserve the complete original Python backend, documentation and sanitized fixtures for integration into newer Windows WebView2 and iPhone PWA applications.",
+  "original_source_location": "<source-workspace>/Local-War-Cabinet",
+  "git_state_at_intake": {
+    "was_git_repository": false,
+    "existing_history_preserved": false,
+    "note": "No .git directory existed in the source folder. This repository starts from a fresh initial commit."
+  },
+  "status_note": "DEVELOPMENT_CHECKPOINT.json and MASTER_DEVELOPMENT_PLAN.md were not present in the source folder before transfer. They were created from README.md and existing docs at this checkpoint.",
+  "runtime": {
+    "language": "Python",
+    "python_tested": "3.12",
+    "python_worker_minimum": "3.10",
+    "packages": ["pillow>=10.0", "pytesseract>=0.3.10"],
+    "external_tools": ["Tesseract OCR (tested 5.5.3)", "Tkinter", "Ollama (loopback 127.0.0.1:11434)"],
+    "default_text_model": "qwen3.5:4b",
+    "default_vision_model": "qwen3-vl:4b-instruct",
+    "windows_target": "Windows 11 Pro",
+    "linux_worker_target": "Zorin OS 18.2 (standard library worker)"
+  },
+  "schema": {
+    "main_campaign_db": {
+      "file": "cabinet.db",
+      "schema_version": 9
+    },
+    "academy_registry_db": {
+      "file": "academy/academy.db",
+      "schema_version": 1
+    },
+    "evidence_library_db": {
+      "file": "academy/evidence.db",
+      "schema_version": 1
+    },
+    "evidence_m1_schema_version": 2,
+    "training_campaign_db": "academy/campaigns/training_<id>.db",
+    "worker_protocol_version": "0.1.0",
+    "knowledge_format_version": 1
+  },
+  "ruleset": {
+    "call_of_war": "cow-2.0-2026.12",
+    "verified_on": "2026-12-17",
+    "unit_source_rows": 173,
+    "unique_unit_keys": 169,
+    "buildings": 16,
+    "sources": 12,
+    "supremacy_1914": "partial"
+  },
+  "validation_state": {
+    "documented_windows_tests": "1658/1658 checks across 23 test files (2026-12-17)",
+    "documented_linux_tests": "1628/1661 checks; 33 platform-specific failures (2026-12-17)",
+    "tests_rerun_for_transfer": false,
+    "reason_not_rerun": "Source preservation task; checks were limited to secret scan and repository completeness.",
+    "real_gameplay_images": 13,
+    "real_sessions": 2,
+    "systems_validated_real": 5,
+    "systems_partial_real": 1,
+    "systems_not_validated_real": 6,
+    "m1_draft_cases": 11,
+    "m1_confirmed_cases": 0
+  },
+  "training": {
+    "scenarios": 13,
+    "fixed_policies": 5,
+    "learned_policy": {
+      "type": "linear action-value Q-function with experience replay",
+      "features": 42,
+      "benchmark_learned_average": 84.45,
+      "benchmark_balanced_average": 76.33,
+      "scenarios_learned_beats_balanced": "10/13",
+      "supervisor_verdicts": {
+        "genuinely_improving": 9,
+        "not_yet": 4,
+        "declining": 0
+      },
+      "note": "Practice-only benchmark on held-out seeds; not a proven general game improvement."
+    },
+    "linux_worker": "Portable standalone worker implemented, packaged and documented as deployed/verified on the Linux host; deployment unit and credentials are not in this repository."
+  },
+  "completed_milestones": [
+    "Core capture, OCR, local vision, combat rules and strategic engine",
+    "Campaign database schema v9 and additive migrations",
+    "Intelligence Center with upload, recording, review, provisional/conflict workflow",
+    "LiveRecon Phase 0 and Phase 1",
+    "Campaign Command Center (objectives, agreements, corrections, alerts, history)",
+    "Military intelligence, army memory, identities and combat assessment",
+    "Persistent Strategic Map and geographic planning",
+    "Economic intelligence, forecasts and production planner",
+    "Strategic Briefing integration, read-only integrity audit and reliability audit",
+    "Training Academy, independent Training Supervisor, evidence library, continuous learning and learned policy",
+    "Standalone Windows/Linux Training Worker, signed sync, retention and portable Linux package",
+    "Existing 23-file automated test suite, benchmarks, documentation and UI previews"
+  ],
+  "known_open_items": [
+    "No HTTP/WebSocket API or service layer exists for the newer Windows WebView2 app or iPhone PWA",
+    "Real Army Information detail panels, diplomacy/coalition, construction/research/production queues, resource overview, espionage and battle reports are not validated on real screenshots",
+    "Full live play-session accuracy and multi-hour endurance are unverified",
+    "Linux desktop capture/workspace tests have 33 platform-specific failures; Linux worker is the supported Linux runtime",
+    "Supremacy 1914 rules are partial; doctrine bonuses are estimated; numeric building/research costs and some terrain/fortification values are unknown",
+    "Explorer drag-and-drop real use is unverified",
+    "Training supervisor blocks most improvement claims as not_yet; learned-policy gain is experimental",
+    "Original Git history did not exist; DEVELOPMENT_CHECKPOINT.json and MASTER_DEVELOPMENT_PLAN.md were created for transfer"
+  ],
+  "excluded_private_data": [
+    "Credentials, SSH keys, tokens and pairing secrets",
+    "Browser profiles, cookies, passwords and login sessions",
+    "Private campaign databases (*.db, cabinet.db, academy.db, evidence.db)",
+    "Personal screenshots and gameplay recordings",
+    "Runtime logs",
+    "Virtual environments and downloaded AI models",
+    "Temporary files, caches, __pycache__ and Freebuff metadata",
+    "Personal user paths, local LAN address, SSH user name and key path (sanitized in docs/fixtures)"
+  ],
+  "preserved_fixtures": [
+    "tests/fixtures/real_20261216 (11 JPEG frames + sanitized index.json)",
+    "tests/fixtures/real_gameplay_20261216 (2 PNG captures + index.json)",
+    "evidence/m1 (11 draft cases with sanitized source paths)"
+  ],
+  "documentation_index": {
+    "README.md": "Full system description, usage, measurements and limitations",
+    "INTEGRATION_GUIDE.md": "Architecture, modules, interfaces, schemas, requirements, AI, LiveRecon, ministries, worker, limitations and WebView2/PWA approach",
+    "FEATURE_INVENTORY.md": "Per-capability status inventory",
+    "MASTER_DEVELOPMENT_PLAN.md": "Index and status of existing development plans",
+    "docs/STRATEGY_v2.md": "Master strategy version 2",
+    "docs/LIVE_RECON_v1.md": "Live reconnaissance design and roadmap",
+    "docs/PHASE0_REPORT.md": "Real-screenshot defect fixes",
+    "docs/PHASE1_REPORT.md": "LiveRecon Phase 1 report",
+    "docs/TRAINING_ACADEMY_ROADMAP.md": "Training Academy, continuous learning and distributed worker roadmap",
+    "docs/M1_VALIDATION_PLAN.md": "Milestone 1 real-screenshot validation plan",
+    "docs/DEVELOPMENT_NOTES.md": "Learned policy development notes and benchmark",
+    "docs/real_evidence_report.md": "Real gameplay evidence audit",
+    "docs/reliability_report.md": "Performance, stability and reliability audit",
+    "docs/validation_session.md": "Guided real-gameplay validation session"
+  }
+}

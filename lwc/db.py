@@ -1,0 +1,1053 @@
+"""Local SQLite store: versioned game rules plus campaign memory.
+
+Schema version is stored in `meta`. Rulesets are seeded from JSON files in
+lwc/data so game data can be updated without touching the application code.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .paths import DATA_DIR, db_path
+
+SCHEMA_VERSION = 9
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+
+CREATE TABLE IF NOT EXISTS ruleset (
+    id TEXT PRIMARY KEY,
+    game TEXT NOT NULL,
+    name TEXT NOT NULL,
+    game_version TEXT NOT NULL,
+    source TEXT NOT NULL,
+    verified_on TEXT NOT NULL,
+    notes TEXT
+);
+
+CREATE TABLE IF NOT EXISTS rule (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ruleset_id TEXT NOT NULL REFERENCES ruleset(id),
+    category TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    source TEXT NOT NULL,
+    confidence TEXT NOT NULL DEFAULT 'verified',
+    UNIQUE (ruleset_id, category, key)
+);
+
+CREATE TABLE IF NOT EXISTS unit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ruleset_id TEXT NOT NULL REFERENCES ruleset(id),
+    generic_name TEXT NOT NULL,
+    unit_name TEXT NOT NULL,
+    level INTEGER NOT NULL,
+    doctrine TEXT NOT NULL,
+    category TEXT,
+    armor_class TEXT NOT NULL,
+    hitpoints REAL NOT NULL,
+    average_damage REAL,
+    combat TEXT NOT NULL,
+    terrain TEXT NOT NULL,
+    costs TEXT NOT NULL,
+    build_time_s REAL,
+    special TEXT NOT NULL,
+    source TEXT NOT NULL,
+    UNIQUE (ruleset_id, generic_name, level, doctrine)
+);
+
+CREATE TABLE IF NOT EXISTS building (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ruleset_id TEXT NOT NULL REFERENCES ruleset(id),
+    name TEXT NOT NULL,
+    level INTEGER,
+    costs TEXT,
+    effect TEXT,
+    source TEXT NOT NULL,
+    UNIQUE (ruleset_id, name, level)
+);
+
+CREATE TABLE IF NOT EXISTS campaign (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    game TEXT NOT NULL,
+    nation TEXT,
+    doctrine TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    notes TEXT
+);
+
+CREATE TABLE IF NOT EXISTS observation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    observed_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    uncertainty TEXT,
+    capture_path TEXT,
+    payload TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS intel (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    label TEXT NOT NULL,
+    owner TEXT,
+    quantity REAL,
+    unit_type TEXT,
+    province TEXT,
+    confidence REAL NOT NULL,
+    status TEXT NOT NULL,
+    stale INTEGER NOT NULL DEFAULT 0,
+    evidence TEXT,
+    UNIQUE (campaign_id, kind, label, province)
+);
+
+CREATE TABLE IF NOT EXISTS recommendation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    created_at TEXT NOT NULL,
+    category TEXT NOT NULL,
+    priority TEXT NOT NULL,
+    title TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    action TEXT NOT NULL,
+    benefit TEXT,
+    risk TEXT,
+    confidence TEXT NOT NULL,
+    stats TEXT,
+    outcome TEXT,
+    outcome_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS intel_record (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    session TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    attribute TEXT NOT NULL DEFAULT '',
+    value TEXT,
+    numeric REAL,
+    confidence REAL NOT NULL DEFAULT 0.5,
+    evidence_class TEXT NOT NULL DEFAULT 'observed',
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    stale INTEGER NOT NULL DEFAULT 0,
+    observed_at TEXT NOT NULL,
+    report_date TEXT,
+    source TEXT,
+    screen TEXT,
+    notes TEXT,
+    data TEXT,
+    status TEXT NOT NULL DEFAULT 'estimated',
+    method TEXT,
+    provenance TEXT,
+    UNIQUE (campaign_id, kind, subject, attribute, value)
+);
+
+CREATE INDEX IF NOT EXISTS idx_intel_record_campaign ON intel_record (campaign_id, kind, subject);
+CREATE INDEX IF NOT EXISTS idx_intel_record_seen ON intel_record (campaign_id, observed_at);
+
+CREATE TABLE IF NOT EXISTS intel_conflict (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    attribute TEXT NOT NULL DEFAULT '',
+    confirmed_record_id INTEGER,
+    confirmed_value TEXT,
+    new_value TEXT,
+    confidence REAL NOT NULL DEFAULT 0.5,
+    source TEXT,
+    session TEXT NOT NULL DEFAULT '',
+    payload TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    resolution TEXT,
+    resolved_value TEXT,
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_intel_conflict_campaign ON intel_conflict (campaign_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_intel_conflict_open ON intel_conflict
+    (campaign_id, kind, subject, attribute, confirmed_record_id, new_value)
+    WHERE status = 'open';
+
+CREATE TABLE IF NOT EXISTS live_screen_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    session TEXT NOT NULL DEFAULT '',
+    observed_at TEXT NOT NULL,
+    screen TEXT NOT NULL,
+    status TEXT NOT NULL,
+    method TEXT,
+    seconds REAL,
+    source TEXT,
+    frame INTEGER,
+    note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_live_screen_log_campaign ON live_screen_log (campaign_id, observed_at);
+
+CREATE TABLE IF NOT EXISTS event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    happened_at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    description TEXT NOT NULL,
+    delta TEXT
+);
+
+CREATE TABLE IF NOT EXISTS command_profile (
+    campaign_id INTEGER PRIMARY KEY REFERENCES campaign(id),
+    desired_finish TEXT NOT NULL DEFAULT '',
+    victory_conditions TEXT NOT NULL DEFAULT '',
+    short_term_objectives TEXT NOT NULL DEFAULT '',
+    long_term_objectives TEXT NOT NULL DEFAULT '',
+    territorial_ambitions TEXT NOT NULL DEFAULT '',
+    defensive_priorities TEXT NOT NULL DEFAULT '',
+    economic_priorities TEXT NOT NULL DEFAULT '',
+    military_priorities TEXT NOT NULL DEFAULT '',
+    instructions TEXT NOT NULL DEFAULT '',
+    instructions_revision INTEGER NOT NULL DEFAULT 0,
+    instructions_updated_at TEXT,
+    instructions_revoked INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS command_agreement (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    kind TEXT NOT NULL,
+    counterparty TEXT NOT NULL,
+    terms TEXT NOT NULL DEFAULT '',
+    agreed_position TEXT NOT NULL DEFAULT '',
+    conditions_invalidate TEXT NOT NULL DEFAULT '',
+    official_status TEXT NOT NULL DEFAULT 'unknown',
+    official_seen_at TEXT,
+    confirmation TEXT NOT NULL DEFAULT 'player_confirmed',
+    status TEXT NOT NULL DEFAULT 'active',
+    expires_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_command_agreement_campaign
+    ON command_agreement (campaign_id, status);
+
+CREATE TABLE IF NOT EXISTS command_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER,
+    action TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    snapshot TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_command_history_campaign
+    ON command_history (campaign_id, created_at);
+
+CREATE TABLE IF NOT EXISTS command_alert (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    fingerprint TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    verification TEXT NOT NULL,
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    resolved_at TEXT,
+    UNIQUE (campaign_id, fingerprint)
+);
+CREATE INDEX IF NOT EXISTS idx_command_alert_campaign
+    ON command_alert (campaign_id, status);
+
+-- Military intelligence: diplomatic identities, aliases, coalition members and armies.
+CREATE TABLE IF NOT EXISTS diplomatic_identity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    kind TEXT NOT NULL DEFAULT 'coalition',
+    canonical_name TEXT NOT NULL,
+    normalized_name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'other',
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'player',
+    evidence TEXT NOT NULL DEFAULT '',
+    confidence REAL NOT NULL DEFAULT 0.5,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (campaign_id, kind, normalized_name)
+);
+CREATE INDEX IF NOT EXISTS idx_diplomatic_identity_campaign
+    ON diplomatic_identity (campaign_id, confirmed);
+
+CREATE TABLE IF NOT EXISTS diplomatic_alias (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    identity_id INTEGER NOT NULL REFERENCES diplomatic_identity(id),
+    alias TEXT NOT NULL,
+    normalized_alias TEXT NOT NULL,
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'proposal',
+    created_at TEXT NOT NULL,
+    UNIQUE (campaign_id, normalized_alias)
+);
+CREATE INDEX IF NOT EXISTS idx_diplomatic_alias_campaign
+    ON diplomatic_alias (campaign_id, identity_id);
+
+CREATE TABLE IF NOT EXISTS diplomatic_member (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    identity_id INTEGER NOT NULL REFERENCES diplomatic_identity(id),
+    nation_name TEXT NOT NULL,
+    normalized_name TEXT NOT NULL,
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'proposal',
+    created_at TEXT NOT NULL,
+    UNIQUE (campaign_id, identity_id, normalized_name)
+);
+CREATE INDEX IF NOT EXISTS idx_diplomatic_member_campaign
+    ON diplomatic_member (campaign_id, identity_id);
+
+CREATE TABLE IF NOT EXISTS military_army (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    track_key TEXT NOT NULL,
+    source_kind TEXT NOT NULL DEFAULT 'army_panel',
+    army_id TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    owner TEXT NOT NULL DEFAULT '',
+    owner_identity_id INTEGER,
+    side TEXT NOT NULL DEFAULT 'unknown',
+    side_basis TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    destination TEXT NOT NULL DEFAULT '',
+    arrival_text TEXT NOT NULL DEFAULT '',
+    arrival_seconds INTEGER,
+    unit_fraction_text TEXT NOT NULL DEFAULT '',
+    unit_count REAL,
+    unit_capacity REAL,
+    health_current REAL,
+    health_max REAL,
+    health_percent REAL,
+    speed REAL,
+    condition_percent REAL,
+    strength_value REAL,
+    counter_count REAL,
+    coalition TEXT NOT NULL DEFAULT '',
+    terrain TEXT NOT NULL DEFAULT '',
+    terrain_modifier REAL,
+    speed_modifier REAL,
+    combat_stats TEXT NOT NULL DEFAULT '{}',
+    unit_types TEXT NOT NULL DEFAULT '[]',
+    uncertain_fields TEXT NOT NULL DEFAULT '[]',
+    ocr_notes TEXT NOT NULL DEFAULT '',
+    confidence REAL NOT NULL DEFAULT 0.5,
+    evidence_class TEXT NOT NULL DEFAULT 'observed',
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    presence TEXT NOT NULL DEFAULT 'visible',
+    last_seen_at TEXT NOT NULL,
+    first_seen_at TEXT NOT NULL,
+    last_missing_at TEXT,
+    source TEXT,
+    screen TEXT,
+    notes TEXT,
+    provenance TEXT,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (campaign_id, track_key)
+);
+CREATE INDEX IF NOT EXISTS idx_military_army_campaign
+    ON military_army (campaign_id, side, last_seen_at);
+
+CREATE TABLE IF NOT EXISTS military_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    army_record_id INTEGER,
+    track_key TEXT NOT NULL DEFAULT '',
+    observed_at TEXT NOT NULL,
+    action TEXT NOT NULL,
+    changes TEXT NOT NULL DEFAULT '{}',
+    snapshot TEXT NOT NULL DEFAULT '{}',
+    confidence REAL NOT NULL DEFAULT 0.5,
+    source TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_military_history_campaign
+    ON military_history (campaign_id, observed_at);
+CREATE INDEX IF NOT EXISTS idx_military_history_army
+    ON military_history (campaign_id, army_record_id);
+
+-- Persistent strategic map memory: campaign-specific geographic knowledge.
+CREATE TABLE IF NOT EXISTS geo_province (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    geo_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'province',
+    owner TEXT NOT NULL DEFAULT '',
+    coalition TEXT NOT NULL DEFAULT '',
+    side TEXT NOT NULL DEFAULT 'unknown',
+    victory_points REAL,
+    resource TEXT NOT NULL DEFAULT '',
+    production TEXT NOT NULL DEFAULT '[]',
+    infrastructure TEXT NOT NULL DEFAULT '[]',
+    fortifications REAL,
+    fortification_note TEXT NOT NULL DEFAULT '',
+    city INTEGER NOT NULL DEFAULT 0,
+    importance TEXT NOT NULL DEFAULT '',
+    confidence REAL NOT NULL DEFAULT 0.5,
+    evidence_class TEXT NOT NULL DEFAULT 'observed',
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'provisional',
+    first_seen_at TEXT NOT NULL,
+    last_observed_at TEXT NOT NULL,
+    source TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (campaign_id, geo_key)
+);
+CREATE INDEX IF NOT EXISTS idx_geo_province_campaign
+    ON geo_province (campaign_id, name);
+
+CREATE TABLE IF NOT EXISTS geo_observation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    observed_at TEXT NOT NULL,
+    source TEXT,
+    screen TEXT,
+    zoom_bucket TEXT NOT NULL DEFAULT 'unknown',
+    viewport TEXT NOT NULL DEFAULT '{}',
+    label_count INTEGER NOT NULL DEFAULT 0,
+    counter_count INTEGER NOT NULL DEFAULT 0,
+    fingerprint TEXT NOT NULL,
+    repeat_count INTEGER NOT NULL DEFAULT 1,
+    data TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_geo_observation_campaign
+    ON geo_observation (campaign_id, observed_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_geo_observation_fingerprint
+    ON geo_observation (campaign_id, fingerprint);
+
+CREATE TABLE IF NOT EXISTS geo_relation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    from_key TEXT NOT NULL,
+    to_key TEXT NOT NULL,
+    dx REAL NOT NULL,
+    dy REAL NOT NULL,
+    distance REAL NOT NULL DEFAULT 0,
+    bearing REAL NOT NULL DEFAULT 0,
+    zoom_bucket TEXT NOT NULL DEFAULT 'unknown',
+    observations INTEGER NOT NULL DEFAULT 1,
+    confidence REAL NOT NULL DEFAULT 0.5,
+    evidence_class TEXT NOT NULL DEFAULT 'observed',
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    first_seen_at TEXT NOT NULL,
+    last_observed_at TEXT NOT NULL,
+    UNIQUE (campaign_id, from_key, to_key)
+);
+CREATE INDEX IF NOT EXISTS idx_geo_relation_campaign
+    ON geo_relation (campaign_id, from_key, to_key);
+
+CREATE TABLE IF NOT EXISTS geo_ownership_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    geo_key TEXT NOT NULL,
+    province_name TEXT NOT NULL,
+    previous_owner TEXT NOT NULL DEFAULT '',
+    new_owner TEXT NOT NULL DEFAULT '',
+    previous_side TEXT NOT NULL DEFAULT '',
+    new_side TEXT NOT NULL DEFAULT '',
+    previous_coalition TEXT NOT NULL DEFAULT '',
+    new_coalition TEXT NOT NULL DEFAULT '',
+    observed_at TEXT NOT NULL,
+    source TEXT,
+    confidence REAL NOT NULL DEFAULT 0.5,
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_geo_ownership_campaign
+    ON geo_ownership_history (campaign_id, observed_at);
+
+CREATE TABLE IF NOT EXISTS geo_sighting (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    sighting_key TEXT NOT NULL,
+    province_key TEXT NOT NULL DEFAULT '',
+    province_name TEXT NOT NULL DEFAULT '',
+    nearest_label TEXT NOT NULL DEFAULT '',
+    count REAL,
+    side TEXT NOT NULL DEFAULT 'unknown',
+    owner TEXT NOT NULL DEFAULT '',
+    army_record_id INTEGER,
+    source_kind TEXT NOT NULL DEFAULT 'map_counter',
+    confidence REAL NOT NULL DEFAULT 0.5,
+    observed_at TEXT NOT NULL,
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    source TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL DEFAULT '{}',
+    UNIQUE (campaign_id, sighting_key)
+);
+CREATE INDEX IF NOT EXISTS idx_geo_sighting_campaign
+    ON geo_sighting (campaign_id, last_seen_at);
+
+-- Persistent economic intelligence: observed economy values, value history,
+-- protected-value conflicts and detected economic disruptions.
+CREATE TABLE IF NOT EXISTS econ_metric (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    attribute TEXT NOT NULL DEFAULT '',
+    value TEXT,
+    numeric REAL,
+    unit TEXT NOT NULL DEFAULT '',
+    confidence REAL NOT NULL DEFAULT 0.5,
+    evidence_class TEXT NOT NULL DEFAULT 'observed',
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'provisional',
+    stale INTEGER NOT NULL DEFAULT 0,
+    first_seen_at TEXT NOT NULL,
+    last_observed_at TEXT NOT NULL,
+    source TEXT,
+    screen TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (campaign_id, kind, subject, attribute)
+);
+CREATE INDEX IF NOT EXISTS idx_econ_metric_campaign
+    ON econ_metric (campaign_id, kind, subject);
+
+CREATE TABLE IF NOT EXISTS econ_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    metric_id INTEGER,
+    observed_at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    attribute TEXT NOT NULL DEFAULT '',
+    value TEXT,
+    numeric REAL,
+    unit TEXT NOT NULL DEFAULT '',
+    previous_value TEXT,
+    previous_numeric REAL,
+    delta REAL,
+    confidence REAL NOT NULL DEFAULT 0.5,
+    evidence_class TEXT NOT NULL DEFAULT 'observed',
+    confirmed INTEGER NOT NULL DEFAULT 0,
+    source TEXT,
+    screen TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_econ_history_campaign
+    ON econ_history (campaign_id, observed_at);
+CREATE INDEX IF NOT EXISTS idx_econ_history_metric
+    ON econ_history (campaign_id, kind, subject, attribute);
+
+CREATE TABLE IF NOT EXISTS econ_conflict (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    metric_id INTEGER,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    attribute TEXT NOT NULL DEFAULT '',
+    confirmed_value TEXT,
+    new_value TEXT,
+    confidence REAL NOT NULL DEFAULT 0.5,
+    source TEXT,
+    screen TEXT,
+    payload TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    resolution TEXT,
+    resolved_value TEXT,
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_econ_conflict_campaign
+    ON econ_conflict (campaign_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_econ_conflict_open
+    ON econ_conflict (campaign_id, kind, subject, attribute, confirmed_value, new_value)
+    WHERE status = 'open';
+
+CREATE TABLE IF NOT EXISTS econ_disruption (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES campaign(id),
+    detected_at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'Medium',
+    basis TEXT NOT NULL DEFAULT 'observed',
+    evidence_class TEXT NOT NULL DEFAULT 'observed',
+    status TEXT NOT NULL DEFAULT 'open',
+    source TEXT,
+    screen TEXT,
+    data TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_econ_disruption_campaign
+    ON econ_disruption (campaign_id, detected_at);
+"""
+
+
+def now_iso() -> str:
+    return _now_iso()
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+@contextmanager
+def connect(path: Path | None = None):
+    conn = sqlite3.connect(path or db_path())
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def init_db(path: Path | None = None, reseed: bool = False) -> Path:
+    target = path or db_path()
+    with connect(target) as conn:
+        conn.executescript(SCHEMA)
+        _set_meta(conn, "schema_version", str(SCHEMA_VERSION))
+        _set_meta(conn, "created_at", _get_meta(conn, "created_at") or now_iso())
+        if reseed or not conn.execute("SELECT 1 FROM ruleset LIMIT 1").fetchone():
+            seed_rulesets(conn)
+        conn.executescript(SCHEMA)  # keep schema current after reseed
+        _migrate(conn)
+        _set_meta(conn, "schema_version", str(SCHEMA_VERSION))
+    return target
+
+
+def _migrate(conn) -> None:
+    """Additive schema updates for databases made by older versions."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(intel_record)")}
+    for name, ddl in (("status", "TEXT NOT NULL DEFAULT 'estimated'"),
+                      ("method", "TEXT"), ("provenance", "TEXT")):
+        if name not in columns:
+            conn.execute(f"ALTER TABLE intel_record ADD COLUMN {name} {ddl}")
+    army_columns = {row["name"] for row in conn.execute("PRAGMA table_info(military_army)")}
+    for name, ddl in (("coalition", "TEXT NOT NULL DEFAULT ''"),
+                      ("terrain", "TEXT NOT NULL DEFAULT ''"),
+                      ("terrain_modifier", "REAL"),
+                      ("speed_modifier", "REAL"),
+                      ("combat_stats", "TEXT NOT NULL DEFAULT '{}'"),
+                      ("uncertain_fields", "TEXT NOT NULL DEFAULT '[]'"),
+                      ("ocr_notes", "TEXT NOT NULL DEFAULT ''")):
+        if army_columns and name not in army_columns:
+            conn.execute(f"ALTER TABLE military_army ADD COLUMN {name} {ddl}")
+
+
+def _get_meta(conn, key: str) -> str | None:
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def _set_meta(conn, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+
+
+def seed_rulesets(conn) -> None:
+    for name in ("cow_rules.json", "s1914_rules.json"):
+        path = DATA_DIR / name
+        if not path.exists():
+            continue
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        _seed_payload(conn, payload)
+
+
+def _seed_payload(conn, payload: dict) -> None:
+    ruleset = payload["ruleset"]
+    conn.execute(
+        """INSERT INTO ruleset(id, game, name, game_version, source, verified_on, notes)
+           VALUES(?,?,?,?,?,?,?)
+           ON CONFLICT(id) DO UPDATE SET game_version=excluded.game_version,
+             source=excluded.source, verified_on=excluded.verified_on, notes=excluded.notes""",
+        (
+            ruleset["id"],
+            ruleset["game"],
+            ruleset["name"],
+            ruleset["game_version"],
+            ruleset["source"],
+            ruleset["verified_on"],
+            ruleset.get("notes", ""),
+        ),
+    )
+    for category, entries in payload.get("rules", {}).items():
+        for key, item in entries.items():
+            conn.execute(
+                """INSERT INTO rule(ruleset_id, category, key, value, source, confidence)
+                   VALUES(?,?,?,?,?,?)
+                   ON CONFLICT(ruleset_id, category, key) DO UPDATE SET
+                     value=excluded.value, source=excluded.source, confidence=excluded.confidence""",
+                (
+                    ruleset["id"],
+                    category,
+                    key,
+                    json.dumps(item["value"]),
+                    item["source"],
+                    item.get("confidence", "verified"),
+                ),
+            )
+    for unit in payload.get("units", []):
+        conn.execute(
+            """INSERT INTO unit(ruleset_id, generic_name, unit_name, level, doctrine, category,
+                     armor_class, hitpoints, average_damage, combat, terrain, costs, build_time_s,
+                     special, source)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(ruleset_id, generic_name, level, doctrine) DO UPDATE SET
+                 unit_name=excluded.unit_name, category=excluded.category,
+                 armor_class=excluded.armor_class, average_damage=excluded.average_damage,
+                 hitpoints=excluded.hitpoints,
+                 combat=excluded.combat, terrain=excluded.terrain, costs=excluded.costs,
+                 build_time_s=excluded.build_time_s, special=excluded.special,
+                 source=excluded.source""",
+            (
+                ruleset["id"],
+                unit["generic_name"],
+                unit["unit_name"],
+                unit["level"],
+                unit["doctrine"],
+                unit.get("category"),
+                unit["armor_class"],
+                unit["hitpoints"],
+                unit.get("average_damage"),
+                json.dumps(unit["combat"]),
+                json.dumps(unit["terrain"]),
+                json.dumps(unit["costs"]),
+                unit.get("min_time_seconds"),
+                json.dumps(unit.get("special", [])),
+                unit.get("source", ruleset["source"]),
+            ),
+        )
+    for building in payload.get("buildings", []):
+        conn.execute(
+            """INSERT INTO building(ruleset_id, name, level, costs, effect, source) VALUES(?,?,?,?,?,?)
+               ON CONFLICT(ruleset_id, name, level) DO UPDATE SET costs=excluded.costs,
+                 effect=excluded.effect, source=excluded.source""",
+            (
+                ruleset["id"],
+                building["name"],
+                building.get("level"),
+                json.dumps(building.get("costs", {})),
+                building.get("effect", ""),
+                building.get("source", ruleset["source"]),
+            ),
+        )
+
+
+# ---------------------------------------------------------------- queries
+
+def rulesets(path: Path | None = None) -> list[sqlite3.Row]:
+    with connect(path) as conn:
+        return conn.execute("SELECT * FROM ruleset ORDER BY name").fetchall()
+
+
+def active_ruleset(game: str, path: Path | None = None) -> sqlite3.Row | None:
+    with connect(path) as conn:
+        return conn.execute(
+            "SELECT * FROM ruleset WHERE game = ? ORDER BY verified_on DESC LIMIT 1", (game,)
+        ).fetchone()
+
+
+def units_for(ruleset_id: str, doctrine: str = "Allies", path: Path | None = None) -> list[dict]:
+    with connect(path) as conn:
+        rows = conn.execute(
+            """SELECT * FROM unit WHERE ruleset_id = ? AND doctrine = ?
+               ORDER BY category, generic_name, level""",
+            (ruleset_id, doctrine),
+        ).fetchall()
+    return [
+        {
+            "generic_name": r["generic_name"],
+            "unit_name": r["unit_name"],
+            "level": r["level"],
+            "doctrine": r["doctrine"],
+            "category": r["category"],
+            "armor_class": r["armor_class"],
+            "hitpoints": r["hitpoints"],
+            "average_damage": r["average_damage"],
+            "combat": json.loads(r["combat"]),
+            "terrain": json.loads(r["terrain"]),
+            "costs": json.loads(r["costs"]),
+            "build_time_s": r["build_time_s"],
+            "special": json.loads(r["special"]),
+        }
+        for r in rows
+    ]
+
+
+def unit_names(ruleset_id: str, doctrine: str = "Allies", path: Path | None = None) -> list[str]:
+    with connect(path) as conn:
+        rows = conn.execute(
+            """SELECT DISTINCT generic_name FROM unit WHERE ruleset_id = ? AND doctrine = ?
+               ORDER BY generic_name""",
+            (ruleset_id, doctrine),
+        ).fetchall()
+    return [r["generic_name"] for r in rows]
+
+
+def rules(ruleset_id: str, category: str | None = None, path: Path | None = None) -> list[dict]:
+    sql = "SELECT * FROM rule WHERE ruleset_id = ?"
+    args: list = [ruleset_id]
+    if category:
+        sql += " AND category = ?"
+        args.append(category)
+    with connect(path) as conn:
+        rows = conn.execute(sql + " ORDER BY category, key", args).fetchall()
+    return [{**dict(r), "value": json.loads(r["value"])} for r in rows]
+
+
+# ---------------------------------------------------------------- campaigns
+
+def create_campaign(name: str, game: str, nation: str = "", doctrine: str = "",
+                    path: Path | None = None) -> int:
+    stamp = now_iso()
+    with connect(path) as conn:
+        cur = conn.execute(
+            """INSERT INTO campaign(name, game, nation, doctrine, created_at, updated_at)
+               VALUES(?,?,?,?,?,?)""",
+            (name, game, nation, doctrine, stamp, stamp),
+        )
+        return int(cur.lastrowid)
+
+
+def campaigns(path: Path | None = None) -> list[sqlite3.Row]:
+    with connect(path) as conn:
+        return conn.execute("SELECT * FROM campaign ORDER BY id DESC").fetchall()
+
+
+def touch_campaign(campaign_id: int, path: Path | None = None) -> None:
+    with connect(path) as conn:
+        conn.execute("UPDATE campaign SET updated_at = ? WHERE id = ?", (now_iso(), campaign_id))
+
+
+def add_observation(campaign_id: int, source: str, evidence: dict, payload: dict,
+                    uncertainty: str = "", capture_path: str = "",
+                    path: Path | None = None) -> int:
+    with connect(path) as conn:
+        cur = conn.execute(
+            """INSERT INTO observation(campaign_id, observed_at, source, evidence, uncertainty,
+                     capture_path, payload) VALUES(?,?,?,?,?,?,?)""",
+            (
+                campaign_id,
+                now_iso(),
+                source,
+                json.dumps(evidence),
+                uncertainty,
+                capture_path,
+                json.dumps(payload),
+            ),
+        )
+        return int(cur.lastrowid)
+
+
+def observations(campaign_id: int, limit: int = 50, path: Path | None = None) -> list[sqlite3.Row]:
+    with connect(path) as conn:
+        return conn.execute(
+            "SELECT * FROM observation WHERE campaign_id = ? ORDER BY id DESC LIMIT ?",
+            (campaign_id, limit),
+        ).fetchall()
+
+
+def upsert_intel(campaign_id: int, item: dict, path: Path | None = None) -> None:
+    """Store confirmed intel and keep history. Old sightings are flagged stale, never deleted."""
+    stamp = now_iso()
+    with connect(path) as conn:
+        row = conn.execute(
+            """SELECT id, first_seen FROM intel WHERE campaign_id=? AND kind=? AND label=?
+               AND COALESCE(province,'')=COALESCE(?,'')""",
+            (campaign_id, item["kind"], item["label"], item.get("province", "")),
+        ).fetchone()
+        if row:
+            conn.execute(
+                """UPDATE intel SET last_seen=?, observed_at=?, confidence=?, status=?,
+                     quantity=COALESCE(?, quantity), owner=COALESCE(?, owner), stale=0 WHERE id=?""",
+                (
+                    stamp,
+                    stamp,
+                    item.get("confidence", 0.5),
+                    item.get("status", "observed"),
+                    item.get("quantity"),
+                    item.get("owner"),
+                    row["id"],
+                ),
+            )
+        else:
+            conn.execute(
+                """INSERT INTO intel(campaign_id, first_seen, last_seen, observed_at, kind, label,
+                         owner, quantity, unit_type, province, confidence, status, stale, evidence)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?)""",
+                (
+                    campaign_id,
+                    stamp,
+                    stamp,
+                    stamp,
+                    item["kind"],
+                    item["label"],
+                    item.get("owner"),
+                    item.get("quantity"),
+                    item.get("unit_type"),
+                    item.get("province"),
+                    item.get("confidence", 0.5),
+                    item.get("status", "observed"),
+                    json.dumps(item.get("evidence", {})),
+                ),
+            )
+
+
+def mark_stale(campaign_id: int, keep_labels: set[tuple[str, str]], path: Path | None = None) -> int:
+    """Flag intel that was not seen in the newest observation. Nothing is assumed to stay put."""
+    changed = 0
+    with connect(path) as conn:
+        rows = conn.execute(
+            "SELECT id, kind, label, province FROM intel WHERE campaign_id = ? AND stale = 0",
+            (campaign_id,),
+        ).fetchall()
+        for r in rows:
+            if (r["kind"], r["label"]) not in keep_labels:
+                conn.execute("UPDATE intel SET stale = 1 WHERE id = ?", (r["id"],))
+                changed += 1
+    return changed
+
+
+def intel_items(campaign_id: int, include_stale: bool = True, path: Path | None = None) -> list[sqlite3.Row]:
+    sql = "SELECT * FROM intel WHERE campaign_id = ?"
+    if not include_stale:
+        sql += " AND stale = 0"
+    with connect(path) as conn:
+        return conn.execute(sql + " ORDER BY stale, last_seen DESC", (campaign_id,)).fetchall()
+
+
+def add_recommendation(campaign_id: int, rec: dict, path: Path | None = None) -> int:
+    with connect(path) as conn:
+        cur = conn.execute(
+            """INSERT INTO recommendation(campaign_id, created_at, category, priority, title,
+                     evidence, action, benefit, risk, confidence, stats)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                campaign_id,
+                now_iso(),
+                rec["category"],
+                rec["priority"],
+                rec["title"],
+                rec["evidence"],
+                rec["action"],
+                rec.get("benefit", ""),
+                rec.get("risk", ""),
+                rec.get("confidence", "Moderate"),
+                json.dumps(rec.get("stats", {})),
+            ),
+        )
+        return int(cur.lastrowid)
+
+
+def recommendations(campaign_id: int, limit: int = 40, path: Path | None = None) -> list[sqlite3.Row]:
+    with connect(path) as conn:
+        return conn.execute(
+            "SELECT * FROM recommendation WHERE campaign_id = ? ORDER BY id DESC LIMIT ?",
+            (campaign_id, limit),
+        ).fetchall()
+
+
+def set_recommendation_outcome(rec_id: int, outcome: str, path: Path | None = None) -> None:
+    with connect(path) as conn:
+        conn.execute(
+            "UPDATE recommendation SET outcome = ?, outcome_at = ? WHERE id = ?",
+            (outcome, now_iso(), rec_id),
+        )
+
+
+def add_event(campaign_id: int, kind: str, description: str, delta: dict | None = None,
+              path: Path | None = None) -> int:
+    with connect(path) as conn:
+        cur = conn.execute(
+            "INSERT INTO event(campaign_id, happened_at, kind, description, delta) VALUES(?,?,?,?,?)",
+            (campaign_id, now_iso(), kind, description, json.dumps(delta or {})),
+        )
+        return int(cur.lastrowid)
+
+
+def events(campaign_id: int, limit: int = 60, path: Path | None = None) -> list[sqlite3.Row]:
+    with connect(path) as conn:
+        return conn.execute(
+            "SELECT * FROM event WHERE campaign_id = ? ORDER BY id DESC LIMIT ?", (campaign_id, limit)
+        ).fetchall()
+
+
+def backup_database(keep: int = 12, path: Path | None = None) -> Path | None:
+    """Copy the campaign database to a timestamped file and prune old copies.
+
+    Runs on every start and after every analysis, so a crash cannot lose a campaign.
+    """
+    source = path or db_path()
+    if not source.exists():
+        return None
+    folder = source.parent / "backups"
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = folder / f"cabinet-{stamp}.db"
+    if target.exists():
+        return target
+    with connect(source) as conn:
+        conn.execute("VACUUM")          # keeps the copy clean and small
+    target.write_bytes(source.read_bytes())
+    copies = sorted(folder.glob("cabinet-*.db"))
+    for old in copies[:-max(1, keep)]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    return target
+
+
+def integrity_check(path: Path | None = None) -> tuple[bool, str]:
+    """SQLite integrity check plus the row counts the UI depends on."""
+    with connect(path) as conn:
+        result = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("campaign", "observation", "intel", "recommendation", "event", "unit", "rule",
+                          "command_profile", "command_agreement", "command_history", "command_alert",
+                          "diplomatic_identity", "diplomatic_alias", "diplomatic_member",
+                          "military_army", "military_history", "geo_province", "geo_sighting",
+                          "econ_metric", "econ_history", "econ_conflict", "econ_disruption")
+        }
+    return result == "ok", f"{result}; rows {counts}"
+
+
+def set_campaign_field(campaign_id: int, field: str, value: str, path: Path | None = None) -> None:
+    if field not in ("name", "nation", "doctrine", "notes"):
+        raise ValueError(f"Unsupported field {field}")
+    with connect(path) as conn:
+        conn.execute(f"UPDATE campaign SET {field} = ?, updated_at = ? WHERE id = ?",
+                     (value, now_iso(), campaign_id))

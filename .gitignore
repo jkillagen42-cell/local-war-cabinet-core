@@ -1,0 +1,169 @@
+# Local War Cabinet - repository ignore rules
+# Purpose: keep credentials, personal data, local campaign state and large
+# downloaded assets out of Git while keeping sanitized test fixtures.
+
+# ------------------------------------------------------------------ Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+.Python
+build/
+develop-eggs/
+eggs/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# Test / tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+
+# ------------------------------------------------------------------ Secrets
+# Never commit credentials, keys, tokens or pairing secrets.
+.env
+.env.*
+*.env
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_rsa.*
+id_dsa
+id_dsa.*
+id_ecdsa
+id_ecdsa.*
+id_ed25519
+id_ed25519.*
+authorized_keys
+known_hosts
+.ssh/
+secrets/
+secret/
+credentials/
+credentials.*
+*credential*.json
+*token*.json
+*pairing*.json
+*.secret
+*.secrets
+.netrc
+.git-credentials
+.git-credentials.*
+
+# ------------------------------------------------------------------ Local app data
+# Campaign databases, settings, backups and runtime state.
+LocalWarCabinet/
+cabinet.db
+cabinet.db-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+backups/
+academy/
+sync/
+settings.json
+*.log
+logs/
+
+# ------------------------------------------------------------------ Browser data
+# Browser profiles, cookies, passwords and login sessions.
+browser_profiles/
+browser-profiles/
+chrome-profile/
+chrome_profiles/
+edge-profile/
+edge_profiles/
+firefox-profile/
+User Data/
+Cookies
+Cookies-journal
+Login Data
+Login Data For Account
+Web Data
+Local State
+Network/Cookies
+*.cookies
+session-store/
+sessions/
+
+# ------------------------------------------------------------------ Captures / recordings
+# Personal screenshots, gameplay recordings and captured sessions.
+# Sanitized fixtures under tests/fixtures/ and evidence/ remain tracked.
+recordings/
+captures/
+screenshots/
+gameplay_recordings/
+media_recordings/
+personal/
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+*.wmv
+
+# ------------------------------------------------------------------ Local AI models
+models/
+ollama/
+*.gguf
+*.ggml
+*.onnx
+*.pt
+*.pth
+*.pkl
+*.safetensors
+*.bin.tmp
+
+# ------------------------------------------------------------------ Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+*.part
+*.part-*
+*.bak
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ------------------------------------------------------------------ Tooling / editor
+.freebuff/
+.idea/
+.vscode/
+*.code-workspace
+
+# ------------------------------------------------------------------ Distribution noise
+# dist/lwc-worker-linux-0.1.0.tar.gz is an intentionally documented release
+# artifact. Other bundled binaries and archives are ignored.
+dist/*.zip
+dist/*.exe
+dist/*.msi
+*.spec

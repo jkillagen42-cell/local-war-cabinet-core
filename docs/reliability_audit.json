@@ -1,0 +1,446 @@
+{
+  "audited_at": "2026-12-17T06:15:46+00:00",
+  "process": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "pid": 27000,
+    "working_set_mb": 65.4,
+    "peak_working_set_mb": 66.3,
+    "cpu_seconds": 9.25,
+    "threads": 1,
+    "measurement": "Windows process API"
+  },
+  "database": {
+    "path": "C:\\Users\\<user>\\AppData\\Local\\Temp\\lwc_rel_audit_data_jyfakxoa\\cabinet.db",
+    "exists": true,
+    "size_mb": 0.742,
+    "schema_version": "9",
+    "integrity_ok": true,
+    "integrity_message": "ok",
+    "page_count": 190,
+    "page_size": 4096,
+    "free_pages": 0,
+    "free_ratio_percent": 0.0,
+    "tables": {
+      "campaign": 1,
+      "intel_record": 502,
+      "intel_conflict": 0,
+      "live_screen_log": 0,
+      "military_army": 0,
+      "military_history": 0,
+      "geo_province": 1,
+      "geo_sighting": 0,
+      "geo_relation": 0,
+      "geo_observation": 0,
+      "econ_metric": 3,
+      "econ_history": 3,
+      "econ_conflict": 0,
+      "econ_disruption": 0,
+      "command_history": 3,
+      "command_agreement": 1,
+      "command_alert": 1,
+      "command_profile": 1,
+      "diplomatic_identity": 0,
+      "diplomatic_alias": 0,
+      "diplomatic_member": 0,
+      "intel": 0,
+      "observation": 0,
+      "recommendation": 0,
+      "event": 0,
+      "unit": 169,
+      "ruleset": 2,
+      "rule": 99
+    },
+    "backups": {
+      "folder": "C:\\Users\\<user>\\AppData\\Local\\Temp\\lwc_rel_audit_data_jyfakxoa\\backups",
+      "exists": true,
+      "count": 2,
+      "keep_limit": 12,
+      "latest": {
+        "name": "cabinet-20261217-001546.db",
+        "size_mb": 0.742,
+        "modified": "2026-12-17T06:15:46+00:00"
+      },
+      "files": [
+        {
+          "name": "cabinet-20261217-001546.db",
+          "size_mb": 0.742,
+          "modified": "2026-12-17T06:15:46+00:00"
+        },
+        {
+          "name": "cabinet-20261217-001537.db",
+          "size_mb": 0.609,
+          "modified": "2026-12-17T06:15:37+00:00"
+        }
+      ],
+      "automatic": "startup and campaign switches call db.backup_database()"
+    },
+    "growth_note": "Size and row counts are a point-in-time snapshot."
+  },
+  "retention": {
+    "captures": {
+      "folder": "C:\\Users\\<user>\\AppData\\Local\\Temp\\lwc_rel_audit_data_jyfakxoa\\captures",
+      "exists": true,
+      "files": 0,
+      "size_mb": 0.0,
+      "oldest": null,
+      "newest": null,
+      "limit": 120,
+      "above_limit_count": 0,
+      "policy": "New screenshots prune the oldest capture beyond the newest 120."
+    },
+    "recordings": {
+      "folder": "C:\\Users\\<user>\\AppData\\Local\\Temp\\lwc_rel_audit_data_jyfakxoa\\recordings",
+      "exists": false,
+      "total_megabytes": 0.0,
+      "would_free_megabytes": 0.0,
+      "candidates": 0,
+      "protected_sessions": 0,
+      "limits": {
+        "keep_days": 7.0,
+        "keep_mb": 500.0
+      },
+      "policy": "Preview only: cleanup never deletes protected sessions; apply is manual.",
+      "preview": {
+        "recordings_dir": "C:\\Users\\<user>\\AppData\\Local\\Temp\\lwc_rel_audit_data_jyfakxoa\\recordings",
+        "limits": {
+          "keep_days": 7.0,
+          "keep_mb": 500.0
+        },
+        "total_megabytes": 0.0,
+        "would_free_megabytes": 0.0,
+        "remaining_megabytes": 0.0,
+        "candidates": [],
+        "protected": [],
+        "kept_recent": []
+      }
+    },
+    "evidence_cases": 11,
+    "docs_interface_screenshots": 27,
+    "note": "Screenshot retention was audited without deleting anything. Captures are bounded; recordings use a manual cleanup preview; docs UI previews are project files."
+  },
+  "services": {
+    "thread_count": 1,
+    "threads": [
+      {
+        "name": "MainThread",
+        "daemon": false,
+        "alive": true
+      }
+    ],
+    "duplicate_named_services": {},
+    "lwc_threads": [],
+    "app_services": {
+      "live_engine": {
+        "present": false,
+        "running": false,
+        "worker_alive": false,
+        "session": null,
+        "campaign_id": null
+      },
+      "live_engine_singleton": false,
+      "workspace": {
+        "present": true,
+        "hotkey_ok": false,
+        "hotkey_thread_alive": false
+      },
+      "answer_thread_alive": false,
+      "monitor_job_pending": false,
+      "drain_job_pending": true,
+      "live_workers": 0,
+      "hotkey_threads": 0,
+      "duplicate_services": {}
+    },
+    "monitor_note": "Live reconnaissance is one background thread that runs only after Start live; there is no continuous polling daemon when it is off.",
+    "system_processes": [
+      {
+        "process": "chrome",
+        "pid": 1656,
+        "working_set_mb": 43.6
+      },
+      {
+        "process": "chrome",
+        "pid": 5952,
+        "working_set_mb": 32.6
+      },
+      {
+        "process": "chrome",
+        "pid": 10428,
+        "working_set_mb": 19.3
+      },
+      {
+        "process": "chrome",
+        "pid": 19384,
+        "working_set_mb": 47.1
+      },
+      {
+        "process": "chrome",
+        "pid": 20104,
+        "working_set_mb": 55.1
+      },
+      {
+        "process": "chrome",
+        "pid": 22352,
+        "working_set_mb": 57.4
+      },
+      {
+        "process": "chrome",
+        "pid": 23352,
+        "working_set_mb": 150.1
+      },
+      {
+        "process": "chrome",
+        "pid": 23884,
+        "working_set_mb": 123.1
+      },
+      {
+        "process": "chrome",
+        "pid": 26120,
+        "working_set_mb": 9.0
+      },
+      {
+        "process": "chrome",
+        "pid": 28384,
+        "working_set_mb": 16.1
+      },
+      {
+        "process": "chrome",
+        "pid": 29056,
+        "working_set_mb": 318.4
+      },
+      {
+        "process": "chrome",
+        "pid": 30920,
+        "working_set_mb": 95.3
+      },
+      {
+        "process": "chrome",
+        "pid": 31288,
+        "working_set_mb": 80.9
+      },
+      {
+        "process": "chrome",
+        "pid": 31344,
+        "working_set_mb": 130.8
+      },
+      {
+        "process": "chrome",
+        "pid": 32164,
+        "working_set_mb": 22.4
+      },
+      {
+        "process": "chrome",
+        "pid": 36752,
+        "working_set_mb": 73.9
+      },
+      {
+        "process": "chrome",
+        "pid": 36852,
+        "working_set_mb": 43.2
+      },
+      {
+        "process": "chrome",
+        "pid": 45752,
+        "working_set_mb": 148.4
+      },
+      {
+        "process": "msedge",
+        "pid": 3212,
+        "working_set_mb": 44.2
+      },
+      {
+        "process": "msedge",
+        "pid": 5772,
+        "working_set_mb": 33.8
+      },
+      {
+        "process": "msedge",
+        "pid": 22420,
+        "working_set_mb": 200.4
+      },
+      {
+        "process": "msedge",
+        "pid": 23488,
+        "working_set_mb": 185.8
+      },
+      {
+        "process": "msedge",
+        "pid": 24980,
+        "working_set_mb": 12.0
+      },
+      {
+        "process": "msedge",
+        "pid": 29904,
+        "working_set_mb": 83.1
+      },
+      {
+        "process": "msedge",
+        "pid": 30988,
+        "working_set_mb": 49.7
+      },
+      {
+        "process": "msedge",
+        "pid": 37284,
+        "working_set_mb": 24.7
+      },
+      {
+        "process": "msedge",
+        "pid": 37752,
+        "working_set_mb": 19.7
+      },
+      {
+        "process": "msedge",
+        "pid": 40576,
+        "working_set_mb": 28.6
+      },
+      {
+        "process": "msedge",
+        "pid": 41728,
+        "working_set_mb": 211.5
+      },
+      {
+        "process": "msedge",
+        "pid": 42516,
+        "working_set_mb": 45.8
+      },
+      {
+        "process": "msedge",
+        "pid": 43104,
+        "working_set_mb": 111.7
+      },
+      {
+        "process": "msedge",
+        "pid": 44848,
+        "working_set_mb": 43.5
+      },
+      {
+        "process": "msedge",
+        "pid": 45592,
+        "working_set_mb": 98.2
+      },
+      {
+        "process": "ollama",
+        "pid": 34484,
+        "working_set_mb": 42.0
+      },
+      {
+        "process": "python",
+        "pid": 27000,
+        "working_set_mb": 64.5
+      },
+      {
+        "process": "pythonw",
+        "pid": 13232,
+        "working_set_mb": 33.8
+      }
+    ],
+    "system_process_note": "Whole-PC process list for common local tools; includes user-started programs, not only this app."
+  },
+  "errors": {
+    "log_path": "C:\\Users\\<user>\\AppData\\Local\\Temp\\lwc_rel_audit_data_jyfakxoa\\cabinet.log",
+    "exists": false,
+    "size_kb": 0.0,
+    "error_lines": 0,
+    "traceback_lines": 0,
+    "warning_lines": 0,
+    "samples": [],
+    "note": "No cabinet.log yet in this data folder."
+  },
+  "lightweight_monitoring": {
+    "live_interval_s": 1.0,
+    "vision_during_recording": false,
+    "monitor_interval_s": 60,
+    "note": "Recording runs cheap window capture and change detection only; OCR/vision runs after stop or on changed screens in live mode. Lightweight monitoring is preserved."
+  },
+  "note": "Read-only audit except an optional explicit backup recovery test. No monitoring loop is started by this audit.",
+  "gpu": {
+    "available": true,
+    "source": "nvidia-smi",
+    "note": "Whole-GPU reading from nvidia-smi; shared with the game, browser and vision model. The app itself uses CPU and does not load a GPU model by default.",
+    "raw": "NVIDIA GeForce RTX 3060 Ti, 2559, 8192, 58",
+    "gpu": "NVIDIA GeForce RTX 3060 Ti",
+    "memory_used_mb": 2559,
+    "memory_total_mb": 8192,
+    "utilization_percent": 58
+  },
+  "lifespan": {
+    "startup_seconds": 1.44,
+    "startup_process": {
+      "platform": "Windows-11-10.0.26300-SP0",
+      "python": "3.12.10",
+      "pid": 27000,
+      "working_set_mb": 65.1,
+      "peak_working_set_mb": 65.1,
+      "cpu_seconds": 2.047,
+      "threads": 1,
+      "measurement": "Windows process API"
+    },
+    "open_all_tabs_seconds": 0.71,
+    "tab_count": 15,
+    "briefing_levels_seconds": 0.01,
+    "stability_cycles": 20,
+    "cycle_seconds": 6.54,
+    "cycle_average_ms": 327.0,
+    "cycle_cpu_delta_seconds": 6.188,
+    "cycle_ram_delta_mb": 0.1,
+    "ram_before_cycle_mb": 65.1,
+    "ram_after_cycle_mb": 65.2,
+    "ram_peak_mb": 66.3,
+    "workspace_toggle_ram_delta_mb": 0.0,
+    "threads_at_startup": 1,
+    "threads_after_cycles": 1,
+    "initial_services": {
+      "thread_count": 1,
+      "threads": [
+        {
+          "name": "MainThread",
+          "daemon": false,
+          "alive": true
+        }
+      ],
+      "duplicate_named_services": {},
+      "lwc_threads": [],
+      "app_services": {
+        "live_engine": {
+          "present": false,
+          "running": false,
+          "worker_alive": false,
+          "session": null,
+          "campaign_id": null
+        },
+        "live_engine_singleton": false,
+        "workspace": {
+          "present": true,
+          "hotkey_ok": false,
+          "hotkey_thread_alive": false
+        },
+        "answer_thread_alive": false,
+        "monitor_job_pending": false,
+        "drain_job_pending": true,
+        "live_workers": 0,
+        "hotkey_threads": 0,
+        "duplicate_services": {}
+      },
+      "monitor_note": "Live reconnaissance is one background thread that runs only after Start live; there is no continuous polling daemon when it is off."
+    },
+    "db_growth_probe": {
+      "rows_added": 500,
+      "size_before_mb": 0.609,
+      "size_after_mb": 0.742,
+      "growth_mb": 0.133,
+      "kb_per_row": 0.27,
+      "note": "Synthetic rows added only to the temporary audit database; no real campaign data touched."
+    },
+    "backup_recovery": {
+      "ok": true,
+      "restored_copy_integrity_ok": true,
+      "source_integrity_ok": true,
+      "counts_match": true,
+      "seconds": 0.031,
+      "message": "ok; rows {'campaign': 1, 'observation': 0, 'intel': 0, 'recommendation': 0, 'event': 0, 'unit': 169, 'rule': 99, 'command_profile': 1, 'command_agreement': 1, 'command_history': 3, 'command_alert': 1, 'diplomatic_identity': 0, 'diplomatic_alias': 0, 'diplomatic_member': 0, 'military_army': 0, 'military_history': 0, 'geo_province': 1, 'geo_sighting': 0, 'econ_metric': 3, 'econ_history': 3, 'econ_conflict': 0, 'econ_disruption': 0}"
+    },
+    "shutdown_seconds": 0.55,
+    "leftover_lwc_threads": [],
+    "success": true
+  }
+}

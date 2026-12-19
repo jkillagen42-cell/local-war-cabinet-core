@@ -1,0 +1,136 @@
+{
+ "ruleset": {
+  "id": "s1914-2026.12",
+  "game": "supremacy_1914",
+  "name": "Supremacy 1914",
+  "game_version": "Supremacy 1914 (rules verified 2026-12-13)",
+  "source": "https://forum.supremacy1914.com/index.php?article%2F17-size-factors%2F; https://steamcommunity.com/sharedfiles/filedetails?id=1749425523 (official game manual mirror); https://forum.supremacy1914.com/index.php?5-units-en%2F",
+  "verified_on": "2026-12-13",
+  "notes": "Partial ruleset. Combat timing, size factors, morale effect and terrain penalties are verified. Per-unit damage and hitpoint values are not published in machine-readable form, so they must be entered from the in-game unit panel."
+ },
+ "rules": {
+  "combat": {
+   "tick_minutes": {
+    "value": 60,
+    "source": "Official game manual: one attack action per hour."
+   },
+   "size_factors": {
+    "value": {
+     "Infantry": [
+      {
+       "distance": 0,
+       "factor": 1.0
+      },
+      {
+       "distance": 5,
+       "factor": 0.3
+      },
+      {
+       "distance": 15,
+       "factor": 0.1
+      },
+      {
+       "distance": 40,
+       "factor": 0.0
+      }
+     ],
+     "Artillery": [
+      {
+       "distance": 0,
+       "factor": 1.0
+      },
+      {
+       "distance": 50,
+       "factor": 0.0
+      }
+     ],
+     "Tank": [
+      {
+       "distance": 0,
+       "factor": 1.0
+      },
+      {
+       "distance": 5,
+       "factor": 0.6
+      },
+      {
+       "distance": 10,
+       "factor": 0.3
+      },
+      {
+       "distance": 25,
+       "factor": 0.0
+      }
+     ],
+     "Railgun": [
+      {
+       "distance": 0,
+       "factor": 1.0
+      },
+      {
+       "distance": 50,
+       "factor": 0.0
+      }
+     ],
+     "Battleship": [
+      {
+       "distance": 0,
+       "factor": 1.0
+      },
+      {
+       "distance": 50,
+       "factor": 0.0
+      }
+     ],
+     "Submarine": [
+      {
+       "distance": 0,
+       "factor": 1.0
+      },
+      {
+       "distance": 50,
+       "factor": 0.0
+      }
+     ],
+     "Balloon": [
+      {
+       "distance": 0,
+       "factor": 1.0
+      },
+      {
+       "distance": 50,
+       "factor": 0.0
+      }
+     ]
+    },
+    "source": "https://forum.supremacy1914.com/index.php?article%2F17-size-factors%2F"
+   },
+   "morale": {
+    "value": {
+     "damage_scales_linearly": true,
+     "floor_percent": 55
+    },
+    "source": "Official game manual (combat resolution section)."
+   },
+   "terrain_strength": {
+    "value": {
+     "air_on_land_percent": 10,
+     "infantry_on_sea_percent": 17
+    },
+    "source": "Official game manual (combat resolution section)."
+   },
+   "simultaneous_attack": {
+    "value": true,
+    "source": "Official game manual: both armies attack at the same time."
+   }
+  },
+  "size_factors_note": {
+   "units": {
+    "value": "additional units in a stack contribute less damage at each distance band",
+    "source": "Official game manual / forum article"
+   }
+  }
+ },
+ "units": [],
+ "buildings": []
+}

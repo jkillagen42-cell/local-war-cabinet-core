@@ -1,0 +1,44 @@
+{
+  "schema_version": 2,
+  "case_id": "20261216-112939-strategic_map-327fdccb",
+  "screen": "strategic_map",
+  "screen_label": "Strategic Map",
+  "status": "draft",
+  "confirmed": false,
+  "created_at": "2026-12-16T17:29:39+00:00",
+  "confirmed_at": null,
+  "updated_at": "2026-12-16T17:29:39+00:00",
+  "source": "recording 20261216-105929 frame 9",
+  "image": "screen.jpg",
+  "images": [
+    "screen.jpg"
+  ],
+  "frames": [
+    {
+      "image": "screen.jpg",
+      "source": "LocalWarCabinet/recordings\\20261216-105929\\frame-0009.jpg",
+      "source_name": "frame-0009.jpg",
+      "captured_at": "2026-12-16T11:01:41-06:00",
+      "frame": 9,
+      "sha256": "327fdccb2c8b8a6fc35dbe0d328ed5bbac1f7edc00663526cf8fdc2cdc2df30e"
+    }
+  ],
+  "image_hashes": [
+    "327fdccb2c8b8a6fc35dbe0d328ed5bbac1f7edc00663526cf8fdc2cdc2df30e"
+  ],
+  "sha256": "327fdccb2c8b8a6fc35dbe0d328ed5bbac1f7edc00663526cf8fdc2cdc2df30e",
+  "size": [
+    1908,
+    951
+  ],
+  "records": [
+    {
+      "kind": "province",
+      "subject": "ALL OFFERS",
+      "attribute": "seen",
+      "value": "on the map",
+      "verified": false
+    }
+  ],
+  "notes": "Imported from a real Call of War recording as an unverified draft. Records are reader output, not verified ground truth."
+}

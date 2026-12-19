@@ -1,0 +1,157 @@
+{
+  "verified_on": "2026-12-17",
+  "note": "Real gameplay evidence manifest. Measured values come from the local evaluation scripts on these files. Synthetic parser checks are never listed as real gameplay proof.",
+  "sessions": [
+    {
+      "id": "20261216-105929",
+      "folder": "tests/fixtures/real_20261216",
+      "index": "index.json",
+      "source": "Real Call of War window recording, 2026-12-16, recorded locally with PrintWindow.",
+      "frames": [
+        {"file": "frame-0001.jpg", "screen": "strategic_map", "note": "Map with top-bar stockpiles."},
+        {"file": "frame-0002.jpg", "screen": "espionage", "note": "Unsupported screen for economic parsing; logged with no records."},
+        {"file": "frame-0003.jpg", "screen": "province_admin", "note": "Province Administration table."},
+        {"file": "frame-0004.jpg", "screen": "strategic_map", "note": "Map with top-bar stockpiles."},
+        {"file": "frame-0005.jpg", "screen": "army_info", "note": "ARMIES list (5 rows), not an individual Army Information panel."},
+        {"file": "frame-0006.jpg", "screen": "army_info", "note": "ARMIES list (11 rows), not an individual Army Information panel."},
+        {"file": "frame-0007.jpg", "screen": "army_info", "note": "ARMIES list (11 rows), not an individual Army Information panel."},
+        {"file": "frame-0008.jpg", "screen": "strategic_map", "note": "Map with top-bar stockpiles."},
+        {"file": "frame-0009.jpg", "screen": "stock_market", "note": "Stock Market All Offers."},
+        {"file": "frame-0010.jpg", "screen": "stock_market", "note": "Stock Market My Trades."},
+        {"file": "frame-0011.jpg", "screen": "strategic_map", "note": "Map with top-bar stockpiles."}
+      ]
+    },
+    {
+      "id": "real_gameplay_20261216",
+      "folder": "tests/fixtures/real_gameplay_20261216",
+      "index": "index.json",
+      "source": "Real gameplay captures sent by the user for geography evaluation, 2026-12-16.",
+      "frames": [
+        {"file": "capture-120949.png", "screen": "strategic_map", "zoom": "far", "note": "Zoomed-out strategic map."},
+        {"file": "capture-121102.png", "screen": "strategic_map", "zoom": "near", "note": "Zoomed-in map near HOLTON and OLATHE."}
+      ]
+    }
+  ],
+  "systems": [
+    {
+      "key": "strategic_map_top_bar",
+      "label": "Strategic map top-bar stockpiles and capacity",
+      "status": "validated_real",
+      "required_files": [
+        "tests/fixtures/real_20261216/frame-0001.jpg",
+        "tests/fixtures/real_20261216/frame-0004.jpg",
+        "tests/fixtures/real_20261216/frame-0008.jpg",
+        "tests/fixtures/real_20261216/frame-0011.jpg"
+      ],
+      "measured": "32/32 visible top-bar values correct (100%); fixed identity layout food/goods/metal/oil/rare/manpower/gold.",
+      "eval_script": "scripts/eval_economy.py",
+      "limits": "Map top bar only; the separate resource overview panel has not been captured."
+    },
+    {
+      "key": "province_administration",
+      "label": "Province Administration table rows",
+      "status": "validated_real",
+      "required_files": ["tests/fixtures/real_20261216/frame-0003.jpg"],
+      "measured": "10 province rows accepted; resource identities behind numeric production stay unidentified and are not guessed.",
+      "eval_script": "scripts/eval_economy.py",
+      "limits": "Only one real frame; province ownership, victory points and fortification values need a province panel capture."
+    },
+    {
+      "key": "stock_market_offers",
+      "label": "Stock Market All Offers",
+      "status": "validated_real",
+      "required_files": ["tests/fixtures/real_20261216/frame-0009.jpg"],
+      "measured": "3/3 expected buy offers correct, 3 sell offers read, 5 ambiguous rows rejected.",
+      "eval_script": "scripts/eval_economy.py",
+      "limits": "One capture and one market state."
+    },
+    {
+      "key": "stock_market_trades",
+      "label": "Stock Market My Trades",
+      "status": "validated_real",
+      "required_files": ["tests/fixtures/real_20261216/frame-0010.jpg"],
+      "measured": "7 transaction rows and 4/4 spending totals read; traded resource is not guessed.",
+      "eval_script": "scripts/eval_economy.py",
+      "limits": "One capture."
+    },
+    {
+      "key": "armies_list",
+      "label": "ARMIES list summaries",
+      "status": "validated_real",
+      "required_files": [
+        "tests/fixtures/real_20261216/frame-0005.jpg",
+        "tests/fixtures/real_20261216/frame-0006.jpg",
+        "tests/fixtures/real_20261216/frame-0007.jpg"
+      ],
+      "measured": "Rows parsed 5/5, 11/11, 11/11 with no extras; 201/210 field comparisons correct (95.7%); health 25/27; speed 20/27 with 7 ambiguous values left blank and 0 wrong guesses; IDs, names, locations, statuses and unit fractions 27/27.",
+      "eval_script": "scripts/eval_military_accuracy.py",
+      "limits": "The ARMIES list has no unit type, level or owner columns, so composition requires an individual Army Information panel."
+    },
+    {
+      "key": "strategic_map_geometry",
+      "label": "Strategic map labels, counters and relative positions",
+      "status": "partial_real",
+      "required_files": [
+        "tests/fixtures/real_gameplay_20261216/capture-120949.png",
+        "tests/fixtures/real_gameplay_20261216/capture-121102.png"
+      ],
+      "measured": "Two real map views (zoomed-out and zoomed-in near HOLTON/OLATHE) read 9 and 2 labels and 16 and 7 counters in about 4.6 s per full read; counter-to-province associations above 0.65 were 1/16 and 0/7; duplicates stayed zero on repeat.",
+      "eval_script": "scripts/eval_geography.py",
+      "limits": "Only two real views and two zoom levels. Pan/zoom stability was checked on synthetic views, not real captures. More regions and zoom levels are needed."
+    },
+    {
+      "key": "individual_army_information_panel",
+      "label": "Individual Army Information panel",
+      "status": "not_validated_real",
+      "required_files": [],
+      "measured": "0 real individual Army Information panels in available real screenshots. Synthetic text layout only (14 fields, 2 unit rows); this is a parser check, not real gameplay proof.",
+      "eval_script": "scripts/eval_military_accuracy.py; scripts/eval_geography.py",
+      "limits": "Real detail-panel accuracy is unverified until real panels are captured and imported."
+    },
+    {
+      "key": "economic_queues",
+      "label": "Construction, research and military production queues",
+      "status": "not_validated_real",
+      "required_files": [],
+      "measured": "0 real construction, research or military production queue screenshots.",
+      "eval_script": "scripts/eval_economy.py",
+      "limits": "Queue parser is tested on synthetic text only, not on real gameplay."
+    },
+    {
+      "key": "diplomacy",
+      "label": "Diplomacy and coalition relations",
+      "status": "not_validated_real",
+      "required_files": [],
+      "measured": "0 real Diplomacy or Coalition panel screenshots.",
+      "eval_script": "not available",
+      "limits": "Relations and coalition members must be confirmed manually from the panel."
+    },
+    {
+      "key": "resource_overview_panel",
+      "label": "Resource overview panel (production and consumption)",
+      "status": "not_validated_real",
+      "required_files": [],
+      "measured": "0 real resource overview panel screenshots. Top-bar stockpiles on the strategic map are validated separately.",
+      "eval_script": "scripts/eval_economy.py",
+      "limits": "Hourly production and consumption factors are not validated on real gameplay."
+    },
+    {
+      "key": "espionage",
+      "label": "Espionage reports",
+      "status": "not_validated_real",
+      "required_files": [],
+      "measured": "One real frame (frame-0002.jpg) was classified as unsupported espionage and stored no records.",
+      "eval_script": "tests/test_live.py replay",
+      "limits": "No espionage parsing accuracy claimed."
+    },
+    {
+      "key": "battle_reports",
+      "label": "Battle reports and combat outcomes",
+      "status": "not_validated_real",
+      "required_files": [],
+      "measured": "0 real battle report screenshots; combat estimates are synthetic simulations on the local ruleset.",
+      "eval_script": "scripts/eval_military_accuracy.py",
+      "limits": "Combat outcome accuracy is not validated on real battles."
+    }
+  ]
+}
